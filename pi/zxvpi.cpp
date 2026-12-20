@@ -662,11 +662,7 @@ public:
 			m_pSD = fs_fatfs_init ("SD:/zxv");
 		if (!m_pSD) m_Logger.Write (FromKernel, LogWarning, "sin tarjeta para la maquina");
 
-		// La hora por la red (WiFi o cable), con la tarjeta ya montada; no espera
-		s_nTZMinutes = (int) m_Options.GetAppOptionDecimal ("zxvtz", 60);
-		s_bEUDST = m_Options.GetAppOptionDecimal ("zxvdst", 1) != 0;
-		StartNetwork ();
-
+		// El sonido antes que la red (la WLAN se lleva interrupciones y tiempo)
 		const char *pSnd = m_Options.GetSoundDevice ();
 		if (strcmp (pSnd, "sndpwm") == 0)
 			m_pSound = new CPWMSoundBaseDevice (&m_Interrupt, 48000, 2048);
@@ -681,7 +677,16 @@ public:
 				delete m_pSound;
 				m_pSound = 0;
 			}
+			else
+				m_Logger.Write (FromKernel, LogNotice, "sonido por %s a 48 kHz",
+						strcmp (pSnd, "sndpwm") == 0 ? "el jack" : "HDMI");
 		}
+
+		// La hora por la red (WiFi o cable), con la tarjeta ya montada; no espera
+		s_nTZMinutes = (int) m_Options.GetAppOptionDecimal ("zxvtz", 60);
+		s_bEUDST = m_Options.GetAppOptionDecimal ("zxvdst", 1) != 0;
+		StartNetwork ();
+
 		return TRUE;
 	}
 
@@ -766,7 +771,9 @@ public:
 			m_pFrameBuffer->SetVirtualOffset (0, nPage * ZXV_OUT_H);
 
 			// Sonido
-			if (m_pSound && m_pSound->GetQueueFramesAvail () >= ZXV_SAMPLES)
+			// GetQueueFramesAvail () es lo que hay en la cola esperando a
+			// sonar (no el hueco): se escribe si cabe una imagen más
+			if (m_pSound && m_pSound->GetQueueSizeFrames () - m_pSound->GetQueueFramesAvail () >= ZXV_SAMPLES)
 				m_pSound->Write (m_pMachine->audio, ZXV_SAMPLES * 4);
 
 			u64 tEmu = CTimer::GetClockTicks64 () - t0;
@@ -777,11 +784,12 @@ public:
 			{
 				u64 now = CTimer::GetClockTicks64 ();
 				m_Logger.Write (FromKernel, LogNotice, "%u imagenes en %u ms, ocupado %u %%, %u M ciclos/s;"
-						" ARM %u MHz, %u C%s",
+						" ARM %u MHz, %u C%s; sonido en cola %d",
 						nFrames, (unsigned) ((now - nStatT) / 1000),
 						(unsigned) (nBusy * 100 / (now - nStatT)),
 						(unsigned) ((m_pMachine->cpu.instret - m_nInstret0) / (now - nStatT)),
-						ArmMHz (), m_CPUThrottle.GetTemperature (), PowerState ());
+						ArmMHz (), m_CPUThrottle.GetTemperature (), PowerState (),
+						m_pSound ? (int) m_pSound->GetQueueFramesAvail () : -1);
 				m_nInstret0 = m_pMachine->cpu.instret;
 				nStatT = now; nBusy = 0; nFrames = 0;
 			}
