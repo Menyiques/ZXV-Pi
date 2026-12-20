@@ -51,6 +51,8 @@ Qué hay en la tarjeta
   wpa_supplicant.conf    la red Wi-Fi (plantilla)
   zxv/zxvbench.zxv       ZXV-BENCH, prueba de velocidad: LOAD "zxvbench"
 
-ZXV-Pi usa Circle (https://github.com/rsta2/circle, GPL 3), FatFs,
-wpa_supplicant (hostap, BSD) y el sintetizador de sonido del SDK de ZX-V
-(MIT).
+ZXV-Pi es software libre (GPL 3); su código está en
+https://github.com/Menyiques/ZXV-Pi. Usa Circle (https://github.com/rsta2/circle,
+GPL 3), FatFs, wpa_supplicant (hostap, BSD) y el sintetizador de sonido del
+SDK de ZX-V (MIT). Las licencias de todo lo que va en la tarjeta están en la
+carpeta "licencias" (ver LEEME-licencias.txt).

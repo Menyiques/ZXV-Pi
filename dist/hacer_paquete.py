@@ -4,7 +4,7 @@
   python dist/hacer_paquete.py [VERSION]   ->  dist/out/zxvpi-VERSION.zip
 
 Coge tarjeta-maquina/ (menos rom.bin, romdisk.bin y lo que la Pi escribe:
-zxvpi.txt, zxvprefs.txt) y le añade LEEME.txt y los scripts que bajan la ROM
+zxvpi.txt, zxvprefs.txt) y le añade LEEME.txt, las licencias (dist/licencias, LICENSE) y los scripts que bajan la ROM
 del repositorio oficial. Se niega a seguir si algo del paquete es la ROM.
 """
 import hashlib
@@ -38,6 +38,9 @@ for d, _, fs in os.walk(CARD):
         files.append((full, f"{name}/tarjeta/" + os.path.relpath(full, CARD).replace(os.sep, "/")))
 for f in EXTRA:
     files.append((os.path.join(DIST, f), f"{name}/{f}"))
+files.append((os.path.join(ROOT, "LICENSE"), f"{name}/licencias/LICENSE"))
+for f in sorted(os.listdir(os.path.join(DIST, "licencias"))):
+    files.append((os.path.join(DIST, "licencias", f), f"{name}/licencias/{f}"))
 
 for full, arc in files:
     body = open(full, "rb").read()

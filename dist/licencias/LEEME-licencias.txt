@@ -1,0 +1,16 @@
+Licencias de lo que va en la tarjeta de ZXV-Pi
+==============================================
+
+zxvpi64.img          ZXV-Pi, GPL 3 (LICENSE). Código fuente:
+                     https://github.com/Menyiques/ZXV-Pi
+                     Enlaza Circle (GPL 3), wpa_supplicant (BSD), FatFs y el
+                     sintetizador del SDK de ZX-V (MIT, (c) Cronomantic).
+bootcode.bin, start.elf, fixup.dat
+                     firmware de arranque de la Raspberry Pi: LICENCE.broadcom
+                     (de https://github.com/raspberrypi/firmware)
+firmware/*.bin, *.clm_blob   LICENCE.cypress
+firmware/*.txt       GPL 2 (GPL-2.0.txt)
+zxv/zxvbench.zxv     ZXV-Pi, GPL 3
+
+La ROM de ZX-V (rom.bin, romdisk.bin) no va en este paquete: es de
+Cronomantic (https://github.com/cronomantic/ZX-V) y se baja con obtener_rom.
