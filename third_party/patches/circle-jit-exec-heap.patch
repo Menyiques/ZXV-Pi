@@ -1,0 +1,17 @@
+diff --git a/lib/translationtable64.cpp b/lib/translationtable64.cpp
+index adc99bb..2082bd0 100644
+--- a/lib/translationtable64.cpp
++++ b/lib/translationtable64.cpp
+@@ -157,6 +157,12 @@ TARMV8MMU_LEVEL3_DESCRIPTOR *CTranslationTable::CreateLevel3Table (uintptr nBase
+ 			}
+ 		}
+ 
++		// ZXV-Pi: la RAM normal (heap) es ejecutable, para el codigo del JIT
++		if (pDesc->AttrIndx == ATTRINDX_NORMAL)
++		{
++			pDesc->PXN = 0;
++		}
++
+ 		nBaseAddress += ARMV8MMU_LEVEL3_PAGE_SIZE;
+ 	}
+ 

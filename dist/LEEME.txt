@@ -1,0 +1,56 @@
+ZXV-Pi - la máquina ZX-V en una Raspberry Pi 3B
+================================================
+
+ZXV-Pi hace funcionar ZX-V en una Raspberry Pi 3B, sin sistema operativo
+(bare-metal), en lugar de las dos Raspberry Pi Pico 2 de la máquina original.
+
+ZX-V es un proyecto de Cronomantic:
+    https://github.com/cronomantic/ZX-V
+Su diseño, su especificación, su ROM y su BASIC son obra suya. ZXV-Pi no es
+un producto oficial de ZX-V: es una implementación aparte de su
+especificación pública, hecha con su permiso. Gracias a Cronomantic por
+ZX-V y por dejar que exista esto.
+
+La ROM no va incluida
+---------------------
+La ROM de ZX-V no tiene licencia libre y sigue recibiendo correcciones, así
+que ZXV-Pi no la trae: se baja de las versiones publicadas en el
+repositorio oficial con uno de estos scripts, que la copian sin cambios en
+la tarjeta (rom.bin y romdisk.bin):
+
+    Windows, sin Python:
+      powershell -ExecutionPolicy Bypass -File obtener_rom.ps1 E:\
+    Con Python 3 (Windows, Linux, Mac):
+      python obtener_rom.py E:\
+
+(E:\ es la tarjeta; en Linux o Mac, su carpeta, por ejemplo /media/SD.)
+Por defecto bajan la última versión; con -Tag v1.1.0 (o --tag v1.1.0), una
+concreta. ZXV-Pi está probado con la 1.1.0.
+
+Preparar la tarjeta
+-------------------
+1. Una microSD formateada en FAT32 (vale cualquier tamaño a partir de 64 MB).
+2. Copia en su raíz todo el contenido de la carpeta "tarjeta".
+3. Ejecuta uno de los scripts de arriba con la tarjeta como destino.
+4. Opcional, para el reloj y el Wi-Fi: edita wpa_supplicant.conf con el
+   nombre y la clave de tu red (o elígela luego desde la ROM: EDIT > Wi-Fi).
+5. Ponla en la Pi 3B, con un teclado USB y la pantalla por HDMI.
+
+Los programas de la máquina (su unidad SD:) están en la carpeta "zxv" de
+la tarjeta; ahí se guarda lo que hagas con SAVE.
+
+Qué hay en la tarjeta
+---------------------
+  zxvpi64.img            ZXV-Pi (el emulador de la máquina, 64 bits)
+  config.txt, cmdline.txt  su configuración
+  bootcode.bin, start.elf, fixup.dat
+                         el firmware de arranque de la Raspberry Pi
+                         (Raspberry Pi Ltd / Broadcom; su licencia: github.com/raspberrypi/firmware)
+  firmware/              el firmware del Wi-Fi de la Pi 3B (Cypress/Infineon; su licencia:
+                         github.com/RPi-Distro/firmware-nonfree)
+  wpa_supplicant.conf    la red Wi-Fi (plantilla)
+  zxv/zxvbench.zxv       ZXV-BENCH, prueba de velocidad: LOAD "zxvbench"
+
+ZXV-Pi usa Circle (https://github.com/rsta2/circle, GPL 3), FatFs,
+wpa_supplicant (hostap, BSD) y el sintetizador de sonido del SDK de ZX-V
+(MIT).

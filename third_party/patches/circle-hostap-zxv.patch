@@ -1,0 +1,173 @@
+diff --git a/addon/wlan/hostap/wpa_supplicant/main_circle.cpp b/addon/wlan/hostap/wpa_supplicant/main_circle.cpp
+index 5543370..6007c76 100644
+--- a/addon/wlan/hostap/wpa_supplicant/main_circle.cpp	
++++ b/addon/wlan/hostap/wpa_supplicant/main_circle.cpp
+@@ -34,6 +34,168 @@ int wpa_supplicant_is_connected (void)
+ 	return global->ifaces->wpa_state == WPA_COMPLETED;
+ }
+ 
++// ---------------------------------------------------------------------------
++// ZXV-Pi: lo que necesita el cuadro Wi-Fi de la ROM de ZX-V (estado, buscar,
++// lista de redes, unirse, salir). Circle es cooperativo: esto corre cuando el
++// hilo del wpa_supplicant está parado, así que se pueden tocar sus datos.
++
++extern "C" {
++#include "config.h"
++#include "bss.h"
++#include "scan.h"
++#include "drivers/driver.h"
++#include "common/ieee802_11_defs.h"
++}
++
++struct zxv_wpa_net { char ssid[33]; signed char level; unsigned char lock, channel; };
++
++static struct wpa_supplicant *zxv_iface (void)
++{
++	return global != NULL ? global->ifaces : NULL;
++}
++
++static void zxv_copy_ssid (char *pOut, const u8 *pSSID, size_t nLen)
++{
++	if (nLen > 32) nLen = 32;
++	memcpy (pOut, pSSID, nLen);
++	pOut[nLen] = 0;
++}
++
++// Estado: 0 sin interfaz, 1 sin red elegida, 2 uniéndose, 3 conectada,
++// 4 contraseña incorrecta, 5 no encuentra la red (como ZXV_WS_*, sin la
++// radio). pSSID (33): la red elegida; *pLevel: la señal; *pScanning.
++int zxv_wpa_status (char *pSSID, int *pLevel, int *pScanning)
++{
++	struct wpa_supplicant *wpa_s = zxv_iface ();
++	pSSID[0] = 0; *pLevel = 0; *pScanning = 0;
++	if (wpa_s == NULL) return 0;
++	*pScanning = wpa_s->scanning || wpa_s->scan_req == wpa_supplicant::MANUAL_SCAN_REQ;
++	struct wpa_ssid *ssid = wpa_s->current_ssid;
++	if (ssid == NULL)
++		for (ssid = wpa_s->conf->ssid; ssid != NULL && ssid->disabled; ssid = ssid->next)
++			;
++	if (ssid == NULL || ssid->ssid == NULL || ssid->ssid_len == 0) return 1;
++	zxv_copy_ssid (pSSID, ssid->ssid, ssid->ssid_len);
++	if (wpa_s->wpa_state == WPA_COMPLETED)
++	{
++		if (wpa_s->current_bss != NULL) *pLevel = wpa_s->current_bss->level;
++		return 3;
++	}
++	if (ssid->auth_failures > 0) return 4;
++	if (wpa_s->wpa_state >= WPA_AUTHENTICATING) return 2;
++	// ¿Se ha visto en la última búsqueda?
++	struct wpa_bss *bss;
++	int nSeen = 0, bFound = 0;
++	dl_list_for_each (bss, &wpa_s->bss, struct wpa_bss, list)
++	{
++		nSeen++;
++		if (bss->ssid_len == ssid->ssid_len && memcmp (bss->ssid, ssid->ssid, bss->ssid_len) == 0)
++			bFound = 1;
++	}
++	return nSeen > 0 && !bFound ? 5 : 2;
++}
++
++void zxv_wpa_scan (void)
++{
++	struct wpa_supplicant *wpa_s = zxv_iface ();
++	if (wpa_s == NULL) return;
++	wpa_s->scan_req = wpa_supplicant::MANUAL_SCAN_REQ;
++	wpa_supplicant_req_scan (wpa_s, 0, 0);
++}
++
++// Las redes vistas, una por nombre (la más fuerte), de más a menos señal.
++int zxv_wpa_list (struct zxv_wpa_net *pOut, int nMax)
++{
++	struct wpa_supplicant *wpa_s = zxv_iface ();
++	if (wpa_s == NULL) return 0;
++	int n = 0;
++	struct wpa_bss *bss;
++	dl_list_for_each (bss, &wpa_s->bss, struct wpa_bss, list)
++	{
++		if (bss->ssid_len == 0 || bss->ssid[0] == 0) continue;     // ocultas
++		char Name[33];
++		zxv_copy_ssid (Name, bss->ssid, bss->ssid_len);
++		int i;
++		for (i = 0; i < n && strcmp (pOut[i].ssid, Name) != 0; i++)
++			;
++		int level = bss->level < -128 ? -128 : bss->level > 0 ? 0 : bss->level;
++		if (i < n)
++		{
++			if (level <= pOut[i].level) continue;
++		}
++		else
++		{
++			if (n == nMax)              // llena: sustituye a la más débil
++			{
++				int w = 0;
++				for (int j = 1; j < n; j++) if (pOut[j].level < pOut[w].level) w = j;
++				if (level <= pOut[w].level) continue;
++				i = w;
++			}
++			else
++				i = n++;
++			strcpy (pOut[i].ssid, Name);
++		}
++		pOut[i].level = (signed char) level;
++		pOut[i].lock = (bss->caps & IEEE80211_CAP_PRIVACY) ? 1 : 0;
++		pOut[i].channel = bss->freq >= 2412 && bss->freq <= 2472 ? (bss->freq - 2407) / 5
++				: bss->freq == 2484 ? 14 : bss->freq > 5000 ? (bss->freq - 5000) / 5 : 0;
++	}
++	for (int i = 1; i < n; i++)         // por señal
++		for (int j = i; j > 0 && pOut[j].level > pOut[j - 1].level; j--)
++		{
++			struct zxv_wpa_net t = pOut[j]; pOut[j] = pOut[j - 1]; pOut[j - 1] = t;
++		}
++	return n;
++}
++
++static void zxv_remove_all (struct wpa_supplicant *wpa_s)
++{
++	while (wpa_s->conf->ssid != NULL)
++		if (wpa_supplicant_remove_network (wpa_s, wpa_s->conf->ssid->id) < 0)
++			break;
++}
++
++// Olvida las redes y se une a pSSID (pPSK vacía: red abierta).
++int zxv_wpa_join (const char *pSSID, const char *pPSK)
++{
++	struct wpa_supplicant *wpa_s = zxv_iface ();
++	if (wpa_s == NULL) return -1;
++	size_t nLen = strlen (pSSID), nPSK = strlen (pPSK);
++	if (nLen == 0 || nLen > 32 || (nPSK != 0 && (nPSK < 8 || nPSK > 63))) return -1;
++	zxv_remove_all (wpa_s);
++	struct wpa_ssid *ssid = wpa_config_add_network (wpa_s->conf);
++	if (ssid == NULL) return -1;
++	wpa_config_set_network_defaults (ssid);
++	ssid->ssid = (u8 *) os_malloc (nLen);
++	if (ssid->ssid == NULL) return -1;
++	memcpy (ssid->ssid, pSSID, nLen);
++	ssid->ssid_len = nLen;
++	ssid->scan_ssid = 1;
++	if (nPSK != 0)
++	{
++		ssid->key_mgmt = WPA_KEY_MGMT_PSK;
++		ssid->passphrase = os_strdup (pPSK);
++		if (ssid->passphrase == NULL) return -1;
++		ssid->psk_set = 0;
++		wpa_config_update_psk (ssid);
++	}
++	else
++		ssid->key_mgmt = WPA_KEY_MGMT_NONE;
++	ssid->disabled = 0;
++	wpa_supplicant_select_network (wpa_s, ssid);
++	return 0;
++}
++
++// Sale de la red y la olvida.
++void zxv_wpa_off (void)
++{
++	struct wpa_supplicant *wpa_s = zxv_iface ();
++	if (wpa_s == NULL) return;
++	wpa_supplicant_deauthenticate (wpa_s, WLAN_REASON_DEAUTH_LEAVING);
++	zxv_remove_all (wpa_s);
++}
++
+ int wpa_supplicant_main (const char *confname)
+ {
+ 	struct wpa_interface iface;

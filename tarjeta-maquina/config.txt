@@ -1,0 +1,10 @@
+# ZXV-Pi (máquina) en la Raspberry Pi 3B, 64 bits
+arm_64bit=1
+kernel=zxvpi64.img
+kernel_address=0x80000
+# 640x480 a 60 Hz (CEA 1), como la máquina; HDMI con sonido
+hdmi_force_hotplug=1
+hdmi_group=1
+hdmi_mode=1
+hdmi_drive=2
+disable_overscan=1

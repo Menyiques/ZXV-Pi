@@ -1,0 +1,46 @@
+# --- Nada de la ROM de ZX-V (no es libre): se baja con dist/obtener_rom.* ---
+dl/
+rom.bin
+romdisk.bin
+*.uf2
+zxv-update.bin
+
+# Copias de la documentación del repositorio de ZX-V (se enlaza, no se copia;
+# lo que hace falta del SDK, MIT, está en third_party/zxv_sdk) y borradores
+docs/
+
+# Las tarjetas: los binarios (firmware de la Pi, del Wi-Fi y los kernels) van
+# en el paquete (dist/hacer_paquete.py), no en el repositorio
+tarjeta/
+tarjeta64/
+tarjeta-maquina/*.bin
+tarjeta-maquina/*.elf
+tarjeta-maquina/*.dat
+tarjeta-maquina/*.img
+tarjeta-maquina/firmware/
+tarjeta-maquina/zxv/
+
+# Lo que escribe la Pi en la tarjeta
+zxvpi.txt
+zxvprefs.txt
+
+# Compilados
+*.o
+*.d
+*.elf
+*.exe
+*.map
+*.lst
+bench/out/
+bench/zxvbench/out/
+guest/out/
+pi/*.img
+pi/build/
+pi/*.txt
+dist/out/
+
+# Circle se baja aparte (third_party/build_circle64.sh); va como submódulo o se clona
+third_party/circle64/
+third_party/circle
+third_party/circle-qemu
+third_party/*.log
