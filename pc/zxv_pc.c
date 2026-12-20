@@ -300,6 +300,7 @@ static void type_step(const char *txt, int frame)
     else if (ch == 0x04) hid = 0x4F;
     else if (ch == 0x08) hid = 0x2A;                    /* borrar */
     else if (ch == 0x05) return;                        /* \x05: espera (4 imágenes) */
+    else if (ch >= 0x11 && ch <= 0x1A) hid = 0x3A + (ch - 0x11);   /* \x11..\x1a: F1..F10 */
     else if (ch == ',') hid = 0x36;
     else if (ch == '.') hid = 0x37;
     else if (ch > ' ' && ch < 127) hid = 0x38;         /* otro signo: lo que cuenta es el carácter */
