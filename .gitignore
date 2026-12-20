@@ -38,6 +38,8 @@ pi/*.img
 pi/build/
 pi/*.txt
 dist/out/
+spectrum/out/
+spectrum/velocidad/out/
 
 # Circle se baja aparte (third_party/build_circle64.sh); va como submódulo o se clona
 third_party/circle64/
