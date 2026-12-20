@@ -9,6 +9,10 @@ typedef struct jit_stats {
     uint32_t links;       /* saltos directos encadenados              */
     uint64_t interp;      /* instrucciones ejecutadas por el intérprete */
     uint32_t code_bytes;  /* código generado en la caché actual       */
+    uint64_t exits;       /* entradas al código traducido (salidas al despachador) */
+    uint64_t slowmem;     /* accesos a memoria por el camino lento    */
+    uint64_t customs;     /* servicios (custom-0) llamados desde el código traducido */
+    uint64_t fasttime;    /* time_us traducidos en línea (no cuentan en customs) */
 } jit_stats;
 
 int  jit_init(rv_cpu *c);                 /* después de rv_init          */

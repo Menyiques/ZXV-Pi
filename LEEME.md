@@ -176,6 +176,60 @@ a su ritmo, `time_us` y el reloj no coinciden). Lo guarda en `zxvbench.txt`.
 - `tools/mkfat32.py` acepta `CARPETA:fichero` (para meter `zxv:...` en las
   tarjetas de QEMU).
 
+**Modelo de ciclos con la máquina real (20-12-2026)** — Cronomantic pasó
+ZXV-BENCH en la máquina de verdad (`bench/zxvbench/resultados/`). Las
+instrucciones coinciden con las nuestras en todo menos API; los ciclos
+diferían un 5 % (ALU +8,8 %, VRAM +16 %...). Cambios (intérprete y JIT):
+- Saltos condicionales: BTB de una entrada (último salto hacia atrás tomado).
+  Acierta: 1 ciclo y sin el +1 del destino sin alinear; tomado sin estar: 2;
+  en el BTB y no tomado: 2 y lo vacía (`rv_cpu.btb`, `RV_BTB` en rv32.h).
+- `divu`/`remu`: 19 ciclos (la documentación dice 18; también podría ser un
+  ciclo por usar en el divisor el resultado de la instrucción anterior: la
+  prueba no lo distingue).
+- `sb`/`sh`: 0,3 ciclos más de media (`RV_SUBSTORE`, `rv_cpu.sfrac`; 0,299 y
+  0,307 en dos pruebas).
+- `time_us` (PIF): 2 ciclos más por llamada; los ciclos que cobra un servicio
+  se suman a instret y se restan del presupuesto (`L_CUSTOM`).
+- Resultado: total −0,20 % (ALU −0,26, MUL/DIV −0,04, MEMORIA −0,09, SALTOS
+  −0,09, LLAMADA −0,62, VRAM +0,02, API −0,41 %). PC y QEMU (JIT) iguales.
+  El ajuste de la flash (`RV_FLASH_JUMP`, hecho con el emulador web y el
+  modelo viejo) no se ha vuelto a medir.
+- Para calibrar: `gcc -DRV_STATS` del arnés del PC hace que `minstret` cuente
+  instrucciones de verdad, y `ZXV_CTR=1` saca los contadores en cada lectura.
+- El Makefile de la Pi no recompilaba `zxvpi.o` ni `zxv_fs.o` al cambiar
+  `rv32.h` (la CPU fallaba en la primera instrucción): ya dependen de él.
+
+**Imágenes lentas (20-12-2026)** — en la Pi, ZXV-BENCH perdió 2,4 s de tiempo
+real (en el último tramo). El kernel apunta en `zxvpi.txt`, una vez por
+segundo como mucho, `lentas N/60 (peor X us, emular Y ms/s), pc, ciclos;
+interp, salidas, mem lenta, bloques, vaciados`. En QEMU sale en la prueba API:
+cada `time_us` es una instrucción custom que el JIT no traducía (salía al
+despachador y la hacía el intérprete), y el `jalr` a la API de la ROM (en la
+flash) también salía, porque `rt_ind` solo buscaba en la RAM. Arreglado:
+- `OP_CUSTOM` se traduce: acaba el bloque y llama a `rt_custom` → `jit_custom`
+  (registros del invitado a `rv_cpu.x[]`, instret al día para el servicio,
+  sale al despachador solo si el servicio para, cambia el pc o vacía la caché).
+- `rt_ind` busca también en la flash ejecutable (`flashtab` va detrás de
+  `ramtab`).
+- QEMU, segundo de la prueba API: salidas 8.003.158 → 919, interpretadas
+  982.301 → 39; mismos ciclos; isatest `24fb8f74` igual que el intérprete y
+  CoreMark validado. La línea de `zxvpi.txt` cuenta también los servicios.
+- En la Pi real con ese kernel: de borde a borde 7,309 s frente a 8 de reloj
+  (antes 2,36 s perdidos, ahora 0,69). Quedaba la prueba API a ~1,4× tiempo
+  real y la espera al cambio de segundo (llama a `clock_get` sin parar).
+- Arreglo 2: el JIT calcula `time_us` en línea (campos `tus_*` de `rv_cpu`,
+  que la máquina pone en cada porción; `J_TUSK` = instret + presupuesto de
+  entrada − `tus_base`), sin llamar al servicio; `ClockGet` de la Pi guarda
+  el resultado mientras no cambie el segundo. En QEMU la prueba API baja de
+  1,78 a 1,05 s por segundo; ciclos y sumas iguales. Pendiente: Pi real.
+- Pi real con el arreglo 2: peor (7,458 s frente a 10) porque la fuente daba
+  subtensión (el rayo): el firmware bajó el ARM a 600 MHz (en reposo, ocupado
+  23 % → 46 %). La línea de cada 300 imágenes dice ahora `ARM N MHz, N C` y
+  `SUBTENSION` si la hay. Para medir tiempos hace falta una fuente buena
+  (5,1 V, 2,5 A).
+- La tarea de la hora ya no llena el registro sin red: reintenta a 30 s,
+  60, 120... (máx. 32 min) y anota solo el primer fallo de cada racha.
+
 **Publicar (20-12-2026): permiso del autor, sin ROM** — Cronomantic deja
 publicar ZXV-Pi con estas condiciones: la ROM no va en el paquete (no es
 libre y sigue con correcciones), se baja de su repositorio con un script; se

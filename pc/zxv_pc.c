@@ -230,6 +230,18 @@ static void csr_hook(const rv_cpu *c, int write, uint32_t n, uint32_t v)
     fprintf(stderr, "[csr %s %03x = %08x en pc %08x]\n", write ? "esc" : "lee", n, v, rv_get_pc(c));
 }
 
+#ifdef RV_STATS
+/* ZXV_CTR=1: en cada lectura de minstret, los contadores del modelo de ciclos */
+extern uint64_t rvs_insn, rvs_xfer_flash, rvs_xfer_ram;
+static void ctr_hook(const rv_cpu *c, int write, uint32_t n, uint32_t v)
+{
+    if (write || (n != 0xB02 && n != 0xC02)) return;
+    fprintf(stderr, "CTR ciclos %llu instr %llu saltos-flash %llu saltos-ram %llu\n",
+            (unsigned long long)c->instret, (unsigned long long)rvs_insn,
+            (unsigned long long)rvs_xfer_flash, (unsigned long long)rvs_xfer_ram);
+}
+#endif
+
 static int load_file(const char *path, uint32_t addr, uint32_t max)
 {
     static uint8_t b[0x700000];
@@ -248,6 +260,9 @@ static int load_program(const char *path)
         if (load_file(rom_path, 0x10040000u, 0x80000u)) return -1;
         if (romdisk_path && load_file(romdisk_path, 0x10400000u, 0x27B000u)) return -1;
         if (trace_csr) rv_csr_hook = csr_hook;
+#ifdef RV_STATS
+        if (getenv("ZXV_CTR")) rv_csr_hook = ctr_hook;
+#endif
         zxv_start(M, 0x10040000u);
         return 0;
     }

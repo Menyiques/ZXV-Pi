@@ -45,7 +45,7 @@ typedef int (*rv_custom_fn)(rv_cpu *c, int n);
 
 struct rv_cpu {
     uint32_t x[33];          /* x[32] = sumidero de las escrituras a x0     */
-    uint64_t jitf[28];       /* estado del JIT (ver jit_a64.c)              */
+    uint64_t jitf[29];       /* estado del JIT (ver jit_a64.c)              */
     uint8_t *ram;            /* RV_RAM_SIZE bytes                           */
     uint8_t *flash;          /* RV_FLASH_SIZE bytes (solo lectura)          */
     rv_insn *dram;           /* entradas de la RAM (RV_RAM_SIZE/2 + 2)      */
@@ -53,6 +53,14 @@ struct rv_cpu {
     uint8_t  codepage_ram[RV_RAM_SIZE >> 12];
     rv_insn *ip;             /* próxima instrucción                         */
     uint64_t instret;        /* ciclos (como el Hazard3; ver rv_cycles)     */
+    uint32_t btb;            /* pc del salto del BTB (0 = vacío; ver RV_BTB) */
+    uint32_t sfrac;          /* décimas de ciclo de las escrituras pequeñas  */
+    /* Servicio de tiempo que el JIT calcula sin llamar a c->custom:
+       custom-0 con inmediato tus_svc (0 = ninguno) deja en a0
+       tus_t + min((instret - tus_base) / tus_div, tus_max) y cuesta
+       tus_extra ciclos más (lo mismo que haría el servicio). */
+    uint32_t tus_svc, tus_div, tus_max, tus_t, tus_extra;
+    uint64_t tus_base;
     uint32_t csr[4096];
     uint32_t cause, tval;    /* de la última excepción                      */
     uint32_t res_addr;       /* reserva de LR/SC                            */
@@ -78,9 +86,9 @@ void     rv_invalidate_range(rv_cpu *c, uint32_t addr, uint32_t len);
 extern void (*rv_csr_hook)(const rv_cpu *c, int write, uint32_t n, uint32_t v);
 
 /* Ciclos de una instrucción en el Hazard3 de la Pico 2 (su documentación,
-   "Instruction Cycle Counts"), sin los de los saltos condicionales, que dependen
-   de si se toman: 1 si aciertan la predicción (hacia atrás, tomado; hacia
-   delante, no tomado), 2 si no.  op e in son los de rv_decode_pc. */
+   "Instruction Cycle Counts", corregida con la máquina real), sin los de los
+   saltos condicionales, que dependen del BTB (ver RV_BTB).  op e in son los
+   de rv_decode_pc. */
 int rv_cycles(rv_cpu *c, uint32_t pc, int op, const rv_insn *in);
 
 /* Ciclos de más de un salto tomado a la flash (la espera del XIP), calibrado
@@ -88,6 +96,18 @@ int rv_cycles(rv_cpu *c, uint32_t pc, int op, const rv_insn *in);
    sin alinear. */
 #ifndef RV_FLASH_JUMP
 #define RV_FLASH_JUMP 2
+#endif
+
+/* RV_BTB: los saltos condicionales del Hazard3 de la RP2350, medidos en la
+   máquina real con ZXV-BENCH (20-12-2026): un BTB de una entrada guarda el
+   último salto hacia atrás tomado.  Si se vuelve a tomar, 1 ciclo (y sin el
+   +1 del destino sin alinear); tomado sin estar en el BTB, 2; en el BTB y no
+   tomado, 2, y el BTB se vacía.  Hacia delante: no tomado 1, tomado 2. */
+
+/* Escrituras de byte y de media palabra: de media 0,3 ciclos más (medido en
+   la máquina real: 0,299 y 0,307 en dos pruebas distintas). */
+#ifndef RV_SUBSTORE
+#define RV_SUBSTORE 3
 #endif
 
 #endif

@@ -124,6 +124,9 @@ static int pif_call(zxv_machine *m, unsigned n)
         break;
     case PIF_TIME_US:
         r = (int32_t)zxv_time_us(m);
+        /* En la máquina real la llamada cuesta unos 2 ciclos más que aquí
+           (ZXV-BENCH, 20-12-2026: 21,1 ciclos por llamada) */
+        c->instret += 2;
         break;
     case PIF_CLOCK_GET:
         if (!(p = guest_ptr(m, a0, 8))) { r = E_FAULT; break; }
@@ -604,6 +607,13 @@ void zxv_frame(zxv_machine *m)
         m->t_us = t0 + (t1 - t0) * k / ZXV_SLICES;
         m->slice_us = (uint32_t)(t0 + (t1 - t0) * (k + 1) / ZXV_SLICES - m->t_us);
         m->slice_instret = m->cpu.instret;
+        /* time_us sin llamar al servicio (lo usa el JIT; ver zxv_time_us) */
+        m->cpu.tus_svc = ZXV_PIF_SVC + PIF_TIME_US;
+        m->cpu.tus_div = ZXV_CPU_HZ / 1000000u;
+        m->cpu.tus_max = m->slice_us - 1;
+        m->cpu.tus_t = (uint32_t)m->t_us;
+        m->cpu.tus_extra = 2;
+        m->cpu.tus_base = m->slice_instret;
         if (m->halted && (m->cpu.csr[CSR_MIP] & m->cpu.csr[0x304])) m->halted = 0;
         while (!m->halted && !m->faulted) {
             int64_t used = (int64_t)(m->cpu.instret - m->slice_instret);

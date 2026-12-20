@@ -41,10 +41,15 @@ void  rv_host_free(void *p);
 /* Índices de rv_cpu.jitf[] */
 enum {
     J_PC, J_LINK, J_RAMTAB, J_CODEBASE, J_BUDGET, J_RAMPTR, J_CODEMAP,
-    J_HELPER, J_KIND, J_STOP, J_SAVE /* 18 huecos: x0-x15, x18, x30 */
+    J_HELPER, J_KIND, J_STOP, J_SAVE, /* 18 huecos: x0-x15, x18, x30 */
+    J_TUSK = J_SAVE + 18      /* instret + presupuesto de entrada - tus_base */
 };
 #define JOFF(i) ((uint32_t)(offsetof(rv_cpu, jitf) + 8u * (i)))
 #define XOFF(g) ((uint32_t)(offsetof(rv_cpu, x) + 4u * (g)))
+#define BTBOFF  ((uint32_t)offsetof(rv_cpu, btb))
+#define SFRACOFF ((uint32_t)offsetof(rv_cpu, sfrac))
+#define TUSOFF(f) ((uint32_t)offsetof(rv_cpu, f))
+#define SF64 0x80000000u
 
 #define T0 16
 #define T1 17
@@ -70,7 +75,7 @@ static uint32_t *code_base, *code_end, *code_ptr, *code_dyn;  /* code_dyn: tras 
 static uint32_t *ramtab, *flashtab;   /* desplazamiento (en bytes) desde code_base, 0 = nada */
 static uint8_t  *codemap;
 static uint8_t  *codebits;            /* 1 bit por media palabra de RAM traducida */
-static uint32_t *rt_exit, *rt_mem, *rt_ind;
+static uint32_t *rt_exit, *rt_mem, *rt_ind, *rt_custom;
 static void (*jit_enter)(rv_cpu *c, void *target);
 static jit_stats stats;
 void (*jit_trace)(int ev, uint32_t pc, uint32_t info);
@@ -314,6 +319,23 @@ static uint32_t xfer_cost(uint32_t target)
 static void sub_budget(uint32_t n)
 {
     if (n) E(addsub_imm(1, 0, 1, RBUD, RBUD, n));
+}
+
+/* Escritura de byte o media palabra: RV_SUBSTORE décimas de ciclo de media
+   (como SUBSTORE en rv32.c) */
+static void emit_substore(void)
+{
+#ifndef RV_ONE_CYCLE
+    uint32_t *site;
+    E(ldr_w_imm(T0, RCPU, SFRACOFF));
+    E(addsub_imm(0, 0, 0, T0, T0, RV_SUBSTORE));
+    E(addsub_imm(1, 1, 0, ZR, T0, 10));          /* cmp w16, #10 */
+    site = code_ptr; E(0);                       /* b.lo fin     */
+    E(addsub_imm(1, 0, 0, T0, T0, 10));
+    sub_budget(1);
+    *site = bcond_to(site, code_ptr, C_LO);
+    E(str_w_imm(T0, RCPU, SFRACOFF));
+#endif
 }
 
 /* salto directo a pc: encadenado si ya está traducido */
@@ -563,8 +585,8 @@ static int translate_insn(uint32_t pc, int op, const rv_insn *in)
     case OP_LH:  emit_load(pc, rd, a, imm, 1, 1); return 0;
     case OP_LHU: emit_load(pc, rd, a, imm, 1, 0); return 0;
     case OP_LW:  emit_load(pc, rd, a, imm, 2, 0); return 0;
-    case OP_SB:  emit_store(pc, b, a, imm, 0); return 0;
-    case OP_SH:  emit_store(pc, b, a, imm, 1); return 0;
+    case OP_SB:  emit_store(pc, b, a, imm, 0); emit_substore(); return 0;
+    case OP_SH:  emit_store(pc, b, a, imm, 1); emit_substore(); return 0;
     case OP_SW:  emit_store(pc, b, a, imm, 2); return 0;
 
     case OP_BEQ: case OP_BNE: case OP_BLT: case OP_BGE: case OP_BLTU: case OP_BGEU: case OP_BFAR: {
@@ -579,15 +601,41 @@ static int translate_insn(uint32_t pc, int op, const rv_insn *in)
         }
         ra = src(a, T0); rb = src(b, T1);
         E(dp_reg(SUBSr, ZR, ra, rb, 0, 0));
-        /* El Hazard3 predice: hacia atrás, tomado; hacia delante, no tomado.
-           Fallar cuesta un ciclo más. */
-        {
-            int back = target < pc;
-            uint32_t taken = (back ? 0 : 1) + xfer_cost(target);
-            E(bcond_to(code_ptr, code_ptr + (back ? 3 : 2), cond));
-            if (back) sub_budget(1);
+        /* El BTB de una entrada del Hazard3 (ver RV_BTB en rv32.h y BR_TAKEN
+           en rv32.c): solo los saltos hacia atrás entran en él. */
+        if (op != OP_BFAR && target < pc) {
+            uint32_t fl = target - RV_FLASH_BASE < RV_XFLASH_SIZE ? RV_FLASH_JUMP : 0;
+            uint32_t *s_taken, *s_skip;
+            s_taken = code_ptr; E(0);                       /* b.cond tomado    */
+#ifndef RV_ONE_CYCLE
+            E(ldr_w_imm(T0, RCPU, BTBOFF));                 /* no tomado: si    */
+            mov32(T1, pc);                                  /* estaba en el BTB, */
+            E(dp_reg(SUBSr, ZR, T0, T1, 0, 0));             /* 1 más y se vacía  */
+            s_skip = code_ptr; E(0);
+            sub_budget(1);
+            E(str_w_imm(ZR, RCPU, BTBOFF));
+            *s_skip = bcond_to(s_skip, code_ptr, C_NE);
+#endif
             exit_to(next);
-            sub_budget(taken);
+            *s_taken = bcond_to(s_taken, code_ptr, cond);
+#ifndef RV_ONE_CYCLE
+            E(ldr_w_imm(T0, RCPU, BTBOFF));                 /* tomado: si no     */
+            mov32(T1, pc);                                  /* estaba, 1 más (y  */
+            E(dp_reg(SUBSr, ZR, T0, T1, 0, 0));             /* el destino sin    */
+            s_skip = code_ptr; E(0);                        /* alinear) y entra  */
+            sub_budget(1 + xfer_cost(target) - fl);
+            E(str_w_imm(T1, RCPU, BTBOFF));
+            *s_skip = bcond_to(s_skip, code_ptr, C_EQ);
+            sub_budget(fl);
+#endif
+            exit_to(target);
+        } else {
+            uint32_t *s_taken = code_ptr; E(0);
+            exit_to(next);
+            *s_taken = bcond_to(s_taken, code_ptr, cond);
+#ifndef RV_ONE_CYCLE
+            sub_budget(1 + xfer_cost(target));
+#endif
             exit_to(target);
         }
         return 1;
@@ -609,6 +657,31 @@ static int translate_insn(uint32_t pc, int op, const rv_insn *in)
 
     case OP_FENCE:
         return 0;
+
+    case OP_CUSTOM:   /* servicio: se llama sin salir del código traducido */
+        if (!jcpu->custom) return -1;
+        if (jcpu->tus_svc && ((uint32_t)imm & 0xfffu) == jcpu->tus_svc) {
+            /* time_us en línea: ciclos desde tus_base = J_TUSK - presupuesto */
+            E(ldr_x_imm(T0, RCPU, JOFF(J_TUSK)));
+            E(dp2(SUBr | SF64, T0, T0, RBUD));
+            E(ldr_w_imm(T1, RCPU, TUSOFF(tus_div)));
+            E(dp2(UDIV | SF64, T0, T0, T1));
+            E(ldr_w_imm(T1, RCPU, TUSOFF(tus_max)));
+            E(dp2(SUBSr | SF64, ZR, T0, T1));                /* cmp x16, x17 */
+            E(csel(CSELw | SF64, T0, T1, T0, C_HI));
+            E(ldr_w_imm(T1, RCPU, TUSOFF(tus_t)));
+            E(dp2(ADDr, T0, T0, T1));
+            set_reg(10, T0);
+            sub_budget(jcpu->tus_extra);
+            stats.fasttime++;
+            exit_to(next);
+            return 1;
+        }
+        mov32(T0, (uint32_t)imm & 0xfffu);
+        mov32(T1, pc);
+        E(bl_to(code_ptr, rt_custom));
+        exit_to(next);
+        return 1;
 
     case OP_CMPUSH: {
         uint32_t m = in->aux, off = 4;
@@ -780,6 +853,7 @@ static uint32_t *translate(rv_cpu *c, uint32_t pc)
 /* Rutinas fijas: entrada, salida, camino lento de memoria, indirectos  */
 
 static int64_t jit_mem(rv_cpu *c, uint32_t a, uint32_t v);
+static int64_t jit_custom(rv_cpu *c, uint32_t n, uint32_t pc, int64_t budget);
 
 static void build_routines(void)
 {
@@ -835,21 +909,66 @@ static void build_routines(void)
     for (i = 0; i < 18; i += 2) E(ldp_x(saved[i], saved[i + 1], RCPU, (int32_t)JOFF(J_SAVE + i)));
     E(b_to(code_ptr, rt_exit));
 
-    /* salto indirecto: w16 = destino */
-    rt_ind = code_ptr;
-    E(logi(EORi, T1, T0, logimm32(0x20000000u)));
-    E(logi(ANDSi, ZR, T1, logimm32(0xFFF80001u)));
-    p = code_ptr; E(0);                              /* b.ne lento */
-    E(ldr_x_imm(RLR, RCPU, JOFF(J_RAMTAB)));
-    E(bfm(UBFMw, T1, T1, 1, 31));                    /* lsr w17, w17, #1 */
-    E(0xB8605800u | (T1 << 16) | (RLR << 5) | T1);   /* ldr w17, [x30, w17, uxtw #2] */
+    /* servicio custom-0: w16 = n, w17 = pc.  Los registros del invitado van
+       a rv_cpu.x[] (el servicio los lee y escribe allí); jit_custom devuelve
+       el presupuesto y deja J_KIND = 1 si hay que salir al despachador
+       (J_PC ya puesto). */
+    rt_custom = code_ptr;
+    for (g = 1; g < 32; g++)
+        if (HR[g] >= 0) E(str_w_imm(HR[g], RCPU, XOFF(g)));
+    E(str_x_imm(RLR, RCPU, JOFF(J_SAVE + 17)));
+    E(0xAA0003E0u | (RCPU << 16) | 0);               /* mov x0, x19 */
+    movr(1, T0);
+    movr(2, T1);
+    E(0xAA0003E0u | (RBUD << 16) | 3);               /* mov x3, x21 */
     {
-        uint32_t *q = code_ptr; E(0);                /* cbz w17, lento */
+        uint64_t f = (uint64_t)(uintptr_t)jit_custom;
+        E(0xD2800000u | ((uint32_t)(f & 0xffff) << 5) | T0);                     /* movz x16 */
+        for (i = 1; i < 4; i++)
+            E(0xF2800000u | ((uint32_t)i << 21) | ((uint32_t)((f >> (16 * i)) & 0xffff) << 5) | T0);
+    }
+    E(0xD63F0000u | (T0 << 5));                      /* blr x16 */
+    E(0xAA0003E0u | (0u << 16) | RBUD);              /* mov x21, x0 */
+    for (g = 1; g < 32; g++)
+        if (HR[g] >= 0) E(ldr_w_imm(HR[g], RCPU, XOFF(g)));
+    E(ldr_x_imm(RLR, RCPU, JOFF(J_SAVE + 17)));
+    E(ldr_w_imm(T0, RCPU, JOFF(J_KIND)));
+    p = code_ptr; E(0);                              /* cbnz w16, salir */
+    E(0xD65F03C0u);                                  /* ret */
+    *p = cbz_to(p, code_ptr, 1, T0);
+    E(str_x_imm(ZR, RCPU, JOFF(J_LINK)));
+    E(b_to(code_ptr, rt_exit));
+
+    /* salto indirecto: w16 = destino (en la RAM o en la flash ejecutable) */
+    rt_ind = code_ptr;
+    {
+        uint32_t *look, *q, *f1, *f2;
+        E(logi(EORi, T1, T0, logimm32(0x20000000u)));
+        E(logi(ANDSi, ZR, T1, logimm32(0xFFF80001u)));
+        p = code_ptr; E(0);                          /* b.ne flash */
+        E(bfm(UBFMw, T1, T1, 1, 31));                /* lsr w17, w17, #1 */
+        look = code_ptr;
+        E(ldr_x_imm(RLR, RCPU, JOFF(J_RAMTAB)));
+        E(0xB8605800u | (T1 << 16) | (RLR << 5) | T1);   /* ldr w17, [x30, w17, uxtw #2] */
+        q = code_ptr; E(0);                          /* cbz w17, lento */
         E(ldr_x_imm(RLR, RCPU, JOFF(J_CODEBASE)));
         E(0x8B000000u | (T1 << 16) | (RLR << 5) | RLR);   /* add x30, x30, x17 */
         E(0xD61F0000u | (RLR << 5));                 /* br x30 */
+        /* flash: 0x1000_0000 + o, o par y < RV_XFLASH_SIZE -> flashtab[o/2] */
         *p = bcond_to(p, code_ptr, C_NE);
+        E(logi(EORi, T1, T0, logimm32(0x10000000u)));
+        E(logi(ANDSi, ZR, T1, logimm32(1)));
+        f1 = code_ptr; E(0);                         /* b.ne lento */
+        mov32(RLR, RV_XFLASH_SIZE);
+        E(dp_reg(SUBSr, ZR, T1, RLR, 0, 0));
+        f2 = code_ptr; E(0);                         /* b.hs lento */
+        E(bfm(UBFMw, T1, T1, 1, 31));                /* lsr w17, w17, #1 */
+        mov32(RLR, NRAMH);
+        E(dp_reg(ADDr, T1, T1, RLR, 0, 0));
+        E(b_to(code_ptr, look));
         *q = cbz_to(q, code_ptr, 0, T1);
+        *f1 = bcond_to(f1, code_ptr, C_NE);
+        *f2 = bcond_to(f2, code_ptr, C_HS);
     }
     E(str_w_imm(T0, RCPU, JOFF(J_PC)));
     E(str_x_imm(ZR, RCPU, JOFF(J_LINK)));
@@ -882,6 +1001,7 @@ static int64_t jit_mem(rv_cpu *c, uint32_t a, uint32_t v)
     uint32_t k = (uint32_t)c->jitf[J_KIND], pc = (uint32_t)c->jitf[J_PC];
     uint32_t size = 1u << K_SIZE(k), o;
     int st = (k & K_STORE) != 0;
+    stats.slowmem++;
     const uint8_t *p;
 
     if (a & (size - 1)) return mem_trap(c, st ? 6 : 4, a, pc);
@@ -921,6 +1041,37 @@ static int64_t jit_mem(rv_cpu *c, uint32_t a, uint32_t v)
     }
 }
 
+/* Servicio custom-0 desde el código traducido.  instret se pone al día
+   para el servicio (time_us lo usa) y se deja como estaba: la cuenta la
+   hace jit_run al salir, con el presupuesto, que se baja con los ciclos que
+   cobre el servicio (como L_CUSTOM en rv32.c).  El bloque acaba en la
+   instrucción custom, así que el presupuesto ya la incluye. */
+static int64_t jit_custom(rv_cpu *c, uint32_t n, uint32_t pc, int64_t budget)
+{
+    uint64_t i0 = c->instret, i1;
+    uint32_t fl = stats.flushes, next = pc + insn_len(c, pc);
+    int r;
+    stats.customs++;
+    c->jitf[J_KIND] = 0;
+    c->instret = i1 = i0 + (uint64_t)((int64_t)c->jitf[J_BUDGET] - budget);
+    rv_set_pc(c, pc);
+    r = c->custom(c, (int)n);
+    budget -= (int64_t)(c->instret - i1);
+    c->instret = i0;
+    if (r) {                                     /* el servicio pide parar */
+        c->jitf[J_STOP] = RV_STOPPED;
+        c->jitf[J_PC] = next;
+        c->jitf[J_KIND] = 1;
+    } else if (rv_get_pc(c) != pc) {             /* cambió el pc */
+        c->jitf[J_PC] = rv_get_pc(c);
+        c->jitf[J_KIND] = 1;
+    } else if (stats.flushes != fl) {            /* vació la caché de código */
+        c->jitf[J_PC] = next;
+        c->jitf[J_KIND] = 1;
+    }
+    return budget;
+}
+
 /* ------------------------------------------------------------------ */
 /* API                                                                 */
 
@@ -949,8 +1100,9 @@ int jit_init(rv_cpu *c)
 {
     uintptr_t base;
     void *mem = rv_host_alloc(CODE_SIZE + 4096);
-    ramtab = (uint32_t *)rv_host_alloc(NRAMH * 4);
-    flashtab = (uint32_t *)rv_host_alloc(NFLASHH * 4);
+    /* flashtab va justo detrás de ramtab: rt_ind busca las dos con J_RAMTAB */
+    ramtab = (uint32_t *)rv_host_alloc((NRAMH + NFLASHH) * 4);
+    flashtab = ramtab ? ramtab + NRAMH : 0;
     codemap = (uint8_t *)rv_host_alloc(CODEMAP_N);
     codebits = (uint8_t *)rv_host_alloc(RV_RAM_SIZE / 16);
     if (!mem || !ramtab || !flashtab || !codemap || !codebits) return -1;
@@ -996,8 +1148,10 @@ int jit_run(rv_cpu *c, int32_t budget)
             continue;
         }
         c->jitf[J_BUDGET] = (uint64_t)left;
+        c->jitf[J_TUSK] = c->instret + (uint64_t)left - c->tus_base;
         c->jitf[J_LINK] = 0;
         c->jitf[J_STOP] = 0;
+        stats.exits++;
         jit_enter(c, host);
         c->instret += (uint64_t)(left - (int64_t)c->jitf[J_BUDGET]);
         left = (int64_t)c->jitf[J_BUDGET];

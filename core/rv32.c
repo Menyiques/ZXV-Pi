@@ -150,6 +150,9 @@ static void take_irq(rv_cpu *c)
 void (*rv_csr_hook)(const rv_cpu *c, int write, uint32_t n, uint32_t v);
 
 static uint32_t csr_read_(const rv_cpu *c, uint32_t n);
+#ifdef RV_STATS
+extern uint64_t rvs_insn;
+#endif
 static uint32_t csr_read(const rv_cpu *c, uint32_t n)
 {
     uint32_t v = csr_read_(c, n);
@@ -160,7 +163,13 @@ static uint32_t csr_read(const rv_cpu *c, uint32_t n)
 static uint32_t csr_read_(const rv_cpu *c, uint32_t n)
 {
     switch (n) {
+#ifdef RV_STATS
+    case 0xB02: case 0xC02:                            /* instrucciones de verdad (solo en el PC) */
+        return (uint32_t)rvs_insn;
+    case 0xB00: case 0xC00:
+#else
     case 0xB00: case 0xC00: case 0xB02: case 0xC02:
+#endif
         return (uint32_t)c->instret;
     case 0xB80: case 0xC80: case 0xB82: case 0xC82:
         return (uint32_t)(c->instret >> 32);
@@ -596,8 +605,10 @@ int rv_cycles(rv_cpu *c, uint32_t pc, int op, const rv_insn *in)
         if (n.rs2 == in->rd && k != OP_SB && k != OP_SH && k != OP_SW) return 2;
         return 1;
     }
+    /* divu: 19 medidos en la máquina real (ZXV-BENCH, 20-12-2026; la
+       documentación dice 18).  div no se ha medido. */
     case OP_DIV: case OP_REM: return 19;
-    case OP_DIVU: case OP_REMU: return 18;
+    case OP_DIVU: case OP_REMU: return 19;
     case OP_JAL: case OP_JALFAR: case OP_JALR: case OP_MRET: return 2;
     case OP_ECALL: case OP_EBREAK: return 3;
     case OP_AMOSWAP: case OP_AMOADD: case OP_AMOXOR: case OP_AMOAND: case OP_AMOOR:
@@ -661,6 +672,12 @@ static inline int32_t xfer_cycles(const rv_cpu *c, const rv_insn *ip)
     return f < (RV_XFLASH_SIZE / 2) ? RV_FLASH_JUMP + mis : mis;
 }
 
+/* Solo la espera de la flash (un salto que acierta en el BTB) */
+static inline int32_t xfer_flash(const rv_cpu *c, const rv_insn *ip)
+{
+    return (uintptr_t)(ip - c->dflash) < (RV_XFLASH_SIZE / 2) ? RV_FLASH_JUMP : 0;
+}
+
 int rv_run(rv_cpu *c, int32_t budget)
 {
 #define X_LBL(n) &&L_##n,
@@ -687,14 +704,26 @@ int rv_run(rv_cpu *c, int32_t budget)
             if (!take_trap(c, 1, t_, t_)) return RV_FAULT; \
             ip = c->ip; goto *ip->op; } \
         ip = n_; STAT_X(); DISPATCH(); } while (0)
-/* La predicción del Hazard3: hacia atrás, tomado; hacia delante, no tomado */
+/* Los saltos condicionales (ver RV_BTB en rv32.h): un BTB de una entrada con
+   el último salto hacia atrás tomado.  Si acierta, 1 ciclo; tomado sin estar
+   en el BTB, 2 (más el destino sin alinear y la flash); en el BTB pero no
+   tomado, 2, y lo vacía. */
 #ifdef RV_ONE_CYCLE
+#define BR_TAKEN() do { ip += ip->imm; STAT_X0(); DISPATCH(); } while (0)
+#define BR_NOT()   NEXT()
+#define SUBSTORE() ((void)0)
 #define BR_PEN(x) 0
 #else
+#define BR_TAKEN() do { \
+        if (ip->imm < 0) { uint32_t b_ = pc_of(c, ip); \
+            if (c->btb == b_) { ip += ip->imm; budget -= xfer_flash(c, ip); STAT_X0(); DISPATCH(); } \
+            c->btb = b_; } \
+        budget--; ip += ip->imm; STAT_X(); DISPATCH(); } while (0)
+#define BR_NOT()   do { if (ip->imm < 0 && c->btb == pc_of(c, ip)) { budget--; c->btb = 0; } NEXT(); } while (0)
+/* Escritura de byte o media palabra: RV_SUBSTORE décimas de ciclo de media */
 #define BR_PEN(x) (x)
+#define SUBSTORE() do { if ((c->sfrac += RV_SUBSTORE) >= 10) { c->sfrac -= 10; budget--; } } while (0)
 #endif
-#define BR_TAKEN() do { budget -= BR_PEN(ip->imm > 0); ip += ip->imm; STAT_X(); DISPATCH(); } while (0)
-#define BR_NOT()   do { budget -= BR_PEN(ip->imm < 0); NEXT(); } while (0)
 #define RS1 x[ip->rs1]
 #define RS2 x[ip->rs2]
 #define RDST x[ip->rd]
@@ -795,6 +824,7 @@ L_SB: {
             ram[o] = (uint8_t)RS2;
             if (UNLIKELY(c->codepage_ram[o >> 12])) inval_ram(c, o, 1);
         } else { uint32_t e = store_slow(c, a, 1, RS2); if (UNLIKELY(e)) TRAP(e, a); }
+        SUBSTORE();
         NEXT();
     }
 L_SH: {
@@ -803,6 +833,7 @@ L_SH: {
             *(u16a *)(ram + o) = (uint16_t)RS2;
             if (UNLIKELY(c->codepage_ram[o >> 12])) inval_ram(c, o, 2);
         } else { uint32_t e = store_slow(c, a, 2, RS2); if (UNLIKELY(e)) TRAP(e, a); }
+        SUBSTORE();
         NEXT();
     }
 L_SW: {
@@ -831,7 +862,12 @@ L_BFAR: {
         case 6:  t = a < b; break;
         default: t = a >= b; break;
         }
-        if (t) { budget -= BR_PEN(1); JUMP_ABS(IMM); }
+        if (t) {                         /* entre la RAM y la flash: nunca en el BTB */
+#ifndef RV_ONE_CYCLE
+            budget--;
+#endif
+            JUMP_ABS(IMM);
+        }
         NEXT();
     }
 L_JAL:    RDST = ip->aux; budget -= ip->xc; ip += ip->imm; STAT_X(); DISPATCH();
@@ -1020,10 +1056,16 @@ L_CMMVA01S: { uint32_t s1 = x[ip->rs1], s2 = x[ip->rs2]; x[10] = s1; x[11] = s2;
 L_CUSTOM: {
         int r;
         if (UNLIKELY(!c->custom)) TRAP(2, 0);
+        uint64_t i0;
         SYNC();
         c->ip = ip;
+        i0 = c->instret;
         r = c->custom(c, ip->imm);
         if (r) { c->ip = ip + ip->step; c->instret++; return RV_STOPPED; }
+        {   /* los ciclos que cobre el servicio (ya están en instret) */
+            int32_t x_ = (int32_t)(c->instret - i0);
+            budget -= x_; budget0 -= x_;
+        }
         NEXT();
     }
 

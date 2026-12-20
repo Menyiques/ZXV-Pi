@@ -97,7 +97,7 @@ $(B)/zxv_romdisk.o: $(CORE)/zxv_romdisk.c $(CORE)/zxv_romdisk.h $(CORE)/zxv_fs.h
 	@echo "  CC    $@"
 	@$(CC) $(CFLAGS) $(C_STANDARD) -O2 -c -o $@ $<
 
-$(B)/zxv_fs.o: $(CORE)/zxv_fs.c $(CORE)/zxv_fs.h $(CORE)/zxv_romdisk.h $(CORE)/zxv_machine.h Makefile | $(B)
+$(B)/zxv_fs.o: $(CORE)/zxv_fs.c $(CORE)/zxv_fs.h $(CORE)/zxv_romdisk.h $(CORE)/zxv_machine.h $(CORE)/rv32.h Makefile | $(B)
 	@echo "  CC    $@"
 	@$(CC) $(CFLAGS) $(C_STANDARD) -O2 -c -o $@ $<
 
@@ -105,6 +105,6 @@ $(B)/fs_fatfs.o: fs_fatfs.cpp fs_fatfs.h $(CORE)/zxv_fs.h Makefile | $(B)
 	@echo "  CPP   $@"
 	@$(CPP) $(CPPFLAGS) -I $(CIRCLEHOME)/addon -c -o $@ $<
 
-$(B)/zxvpi.o: zxvpi.cpp fs_fatfs.h $(CORE)/zxv_machine.h $(CORE)/zxv_fs.h $(CORE)/jit_a64.h $(B)/demo_bin.h $(B)/fstest_bin.h Makefile | $(B)
+$(B)/zxvpi.o: zxvpi.cpp fs_fatfs.h $(CORE)/zxv_machine.h $(CORE)/rv32.h $(CORE)/zxv_fs.h $(CORE)/jit_a64.h $(B)/demo_bin.h $(B)/fstest_bin.h Makefile | $(B)
 	@echo "  CPP   $@"
 	@$(CPP) $(CPPFLAGS) -I $(CIRCLEHOME)/addon -c -o $@ $<

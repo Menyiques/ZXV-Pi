@@ -16,6 +16,7 @@
 #include <circle/timer.h>
 #include <circle/logger.h>
 #include <circle/bcmframebuffer.h>
+#include <circle/bcmpropertytags.h>
 #include <circle/usb/usbhcidevice.h>
 #include <circle/usb/usbkeyboard.h>
 #include <circle/usb/usbgamepad.h>
@@ -196,10 +197,41 @@ static void ApplyTimeZone (void)
 	pTimer->SetTime (utc, FALSE);
 }
 
+// La frecuencia real del ARM (MHz) y el estado de subtensión del firmware
+// (el rayo en pantalla: con él el firmware baja el ARM a 600 MHz y la
+// máquina no llega a tiempo real).
+static unsigned ArmMHz (void)
+{
+	CBcmPropertyTags Tags;
+	TPropertyTagClockRate r;
+	r.nClockId = CLOCK_ID_ARM;
+	r.nRate = 0;
+	if (!Tags.GetTag (PROPTAG_GET_CLOCK_RATE_MEASURED, &r, sizeof r, 4)) return 0;
+	return r.nRate / 1000000;
+}
+
+static const char *PowerState (void)
+{
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple t;
+	t.nValue = 0;
+	if (!Tags.GetTag (PROPTAG_GET_THROTTLED, &t, sizeof t, 4)) return "";
+	if (t.nValue & 0x1) return ", SUBTENSION (fuente floja)";
+	if (t.nValue & 0x4) return ", LIMITADA POR TEMPERATURA";
+	if (t.nValue & 0x10000) return ", hubo subtension";
+	if (t.nValue & 0x40000) return ", hubo limitacion";
+	return "";
+}
+
 static int ClockGet (void *u, uint8_t c[8])
 {
 	if (!s_bClockSet) return -16;
 	unsigned utc = CTimer::Get ()->GetUniversalTime ();
+	// Los programas lo leen sin parar esperando el cambio de segundo
+	// (ZXV-BENCH): mientras no cambie el segundo, lo de la vez anterior.
+	static unsigned s_nLast = 0;
+	static uint8_t s_Last[8];
+	if (utc == s_nLast && s_nLast) { memcpy (c, s_Last, 8); return 0; }
 	unsigned t = (unsigned) ((int) utc + LocalOffset (utc));
 	unsigned sec = t % 60, min = t / 60 % 60, hour = t / 3600 % 24, days = t / 86400;
 	unsigned y = 1970;
@@ -220,6 +252,7 @@ static int ClockGet (void *u, uint8_t c[8])
 	unsigned wd = (t / 86400 + 3) % 7 + 1;          // 1 lunes ... 7 domingo
 	c[0] = (uint8_t) y; c[1] = (uint8_t) (y >> 8); c[2] = (uint8_t) (m + 1); c[3] = (uint8_t) (days + 1);
 	c[4] = (uint8_t) hour; c[5] = (uint8_t) min; c[6] = (uint8_t) sec; c[7] = (uint8_t) wd;
+	memcpy (s_Last, c, 8); s_nLast = utc;
 	return 0;
 }
 
@@ -288,7 +321,9 @@ static void SavePrefs (void)
 }
 
 // La hora por la red: espera a la dirección (DHCP), pide la hora a un
-// servidor NTP y la vuelve a pedir cada hora; si falla, a los 30 s.
+// servidor NTP y la vuelve a pedir cada hora. Si falla, vuelve a probar a
+// los 30 s, luego a los 60, 120... hasta una hora (sin red no se llena el
+// registro); el fallo se anota solo la primera vez de cada racha.
 class CClockTask : public CTask
 {
 public:
@@ -303,9 +338,11 @@ public:
 		m_pNet->GetConfig ()->GetIPAddress ()->Format (&IP);
 		CLogger::Get ()->Write ("hora", LogNotice, "red lista (%s); pido la hora a %s",
 					(const char *) IP, (const char *) m_Server);
+		unsigned nFails = 0;
 		for (;;)
 		{
 			unsigned nWait = 30;
+			const char *pError = 0;
 			CIPAddress IP;
 			CDNSClient DNS (m_pNet);
 			if (DNS.Resolve (m_Server, &IP))
@@ -316,15 +353,26 @@ public:
 				{
 					if (!s_bClockSet)
 						CLogger::Get ()->Write ("hora", LogNotice, "en hora por NTP");
+					else if (nFails)
+						CLogger::Get ()->Write ("hora", LogNotice, "NTP vuelve a contestar");
 					s_bClockSet = TRUE;
 					ApplyTimeZone ();
 					nWait = 3600;
+					nFails = 0;
 				}
 				else
-					CLogger::Get ()->Write ("hora", LogWarning, "%s no contesta", (const char *) m_Server);
+					pError = "%s no contesta";
 			}
 			else
-				CLogger::Get ()->Write ("hora", LogWarning, "no encuentro %s (DNS)", (const char *) m_Server);
+				pError = "no encuentro %s (DNS)";
+			if (pError)
+			{
+				if (!nFails)
+					CLogger::Get ()->Write ("hora", LogWarning, pError, (const char *) m_Server);
+				if (nFails < 7) nFails++;
+				nWait = 30u << (nFails - 1);            // 30 s ... 32 min
+				if (nWait > 3600) nWait = 3600;
+			}
 			pSched->Sleep (nWait);
 		}
 	}
@@ -721,14 +769,19 @@ public:
 			if (m_pSound && m_pSound->GetQueueFramesAvail () >= ZXV_SAMPLES)
 				m_pSound->Write (m_pMachine->audio, ZXV_SAMPLES * 4);
 
+			u64 tEmu = CTimer::GetClockTicks64 () - t0;
+			SlowFrames (tEmu);
+
 			nBusy += CTimer::GetClockTicks64 () - t0;
 			if (++nFrames == 300)
 			{
 				u64 now = CTimer::GetClockTicks64 ();
-				m_Logger.Write (FromKernel, LogNotice, "%u imagenes en %u ms, ocupado %u %%, %u M ciclos/s",
+				m_Logger.Write (FromKernel, LogNotice, "%u imagenes en %u ms, ocupado %u %%, %u M ciclos/s;"
+						" ARM %u MHz, %u C%s",
 						nFrames, (unsigned) ((now - nStatT) / 1000),
 						(unsigned) (nBusy * 100 / (now - nStatT)),
-						(unsigned) ((m_pMachine->cpu.instret - m_nInstret0) / (now - nStatT)));
+						(unsigned) ((m_pMachine->cpu.instret - m_nInstret0) / (now - nStatT)),
+						ArmMHz (), m_CPUThrottle.GetTemperature (), PowerState ());
 				m_nInstret0 = m_pMachine->cpu.instret;
 				nStatT = now; nBusy = 0; nFrames = 0;
 			}
@@ -759,6 +812,45 @@ public:
 	}
 
 private:
+	// Diagnóstico: las imágenes que tardan en emularse más de lo que dura una
+	// (16,7 ms), resumidas en una línea por segundo como mucho: cuántas, la
+	// peor, el pc al acabar (dice qué se estaba ejecutando) y lo que hizo el
+	// JIT en ese segundo (instrucciones al intérprete, salidas al despachador,
+	// accesos a memoria por el camino lento, bloques traducidos, vaciados).
+	void SlowFrames (u64 tEmu)
+	{
+		static unsigned nSlow, nMax, nFrames;
+		static u64 tSum, nCyc0;
+		static jit_stats s0;
+		if (nFrames == 0)
+		{
+			s0 = *jit_get_stats ();
+			nCyc0 = m_pMachine->cpu.instret;
+			tSum = 0;
+		}
+		nFrames++;
+		tSum += tEmu;
+		if (tEmu > 16667)
+		{
+			nSlow++;
+			if (tEmu > nMax) nMax = (unsigned) tEmu;
+		}
+		if (nFrames < 60) return;
+		if (nSlow)
+		{
+			const jit_stats *s = jit_get_stats ();
+			m_Logger.Write (FromKernel, LogNotice,
+				"lentas %u/60 (peor %u us, emular %u ms/s), pc %08X, %u M ciclos;"
+				" interp %u, salidas %u, mem lenta %u, servicios %u, time_us %u, bloques %u, vaciados %u",
+				nSlow, nMax, (unsigned) (tSum / 1000), rv_get_pc (&m_pMachine->cpu),
+				(unsigned) ((m_pMachine->cpu.instret - nCyc0) / 1000000),
+				(unsigned) (s->interp - s0.interp), (unsigned) (s->exits - s0.exits),
+				(unsigned) (s->slowmem - s0.slowmem), (unsigned) (s->customs - s0.customs),
+				(unsigned) (s->fasttime - s0.fasttime), s->blocks - s0.blocks, s->flushes - s0.flushes);
+		}
+		nSlow = nMax = nFrames = 0;
+	}
+
 	// El registro (lo que saldría por el puerto serie) al final de
 	// SD:/zxvpi.txt, que se empieza de nuevo en cada arranque.
 	void SaveLog (void)
