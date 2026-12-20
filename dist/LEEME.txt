@@ -50,6 +50,19 @@ Qué hay en la tarjeta
                          github.com/RPi-Distro/firmware-nonfree)
   wpa_supplicant.conf    la red Wi-Fi (plantilla)
   zxv/zxvbench.zxv       ZXV-BENCH, prueba de velocidad: LOAD "zxvbench"
+  zxv/spectrum.zxv       ZXV-Spectrum, un Spectrum 48K: LOAD "spectrum"
+
+ZXV-Spectrum (en pruebas)
+-------------------------
+Un Spectrum 48K como programa de ZX-V. La ROM del Spectrum NO va incluida:
+pon tu copia, 48.rom (16 KB), en la carpeta "zxv" junto a spectrum.zxv, y
+tus juegos .tap, .z80 o .sna donde quieras de esa carpeta.
+  LOAD "spectrum" abre el selector: flechas y Enter para abrir un fichero,
+  Retroceso sube de carpeta, Esc va al BASIC del Spectrum.
+  Durante el juego: F1 el selector, F5 reiniciar, F10 volver a ZX-V.
+  El mando 1 es un joystick Kempston.
+Los .tap cargan al instante, solo los que usan el cargador de la ROM (no
+los turbo). Aún sin sonido ni 128K.
 
 ZXV-Pi es software libre (GPL 3); su código está en
 https://github.com/Menyiques/ZXV-Pi. Usa Circle (https://github.com/rsta2/circle,
