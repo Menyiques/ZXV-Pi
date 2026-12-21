@@ -25,6 +25,9 @@ from the official repository by a script.)*
   el disco `ROM:`, el reloj por NTP y el cuadro Wi-Fi de la ROM.
 - **ZXV-BENCH** (`bench/zxvbench`): una prueba de velocidad para comparar
   ZXV-Pi, el emulador de ZX-V y la máquina real.
+- **ZXV-Spectrum**, un Spectrum 48K y 128K como programa de ZX-V, está
+  ahora en su propio repositorio:
+  [Menyiques/ZXV-Spectrum](https://github.com/Menyiques/ZXV-Spectrum).
 
 ## La ROM no va incluida
 
