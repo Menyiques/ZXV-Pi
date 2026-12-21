@@ -7,7 +7,8 @@
 #   circle-hostap-zxv.patch     funciones zxv_wpa_* para el cuadro Wi-Fi de la ROM
 # Luego lo compila con los addons que usa ZXV-Pi (FatFs, SDCard, WLAN): una
 # copia para la Pi 3B (circle64, RASPPI=3) y otra para la Pi 4 / 400
-# (circle64-rpi4, RASPPI=4; con su armstub8-rpi4.bin en boot/).
+# (circle64-rpi4, RASPPI=4; con su armstub8-rpi4.bin en boot/) y otra para
+# la Pi 5 / 500 (circle64-rpi5, RASPPI=5).
 #
 # Necesita la toolchain de Arm aarch64-none-elf (probado con la 15.2):
 #   TOOLCHAIN=/ruta/aarch64-15.2/bin bash third_party/build_circle64.sh
@@ -29,6 +30,7 @@ if [ ! -d circle64 ]; then
 fi
 
 [ -d circle64-rpi4 ] || cp -r circle64 circle64-rpi4
+[ -d circle64-rpi5 ] || cp -r circle64 circle64-rpi5
 
 build() {   # build CARPETA RASPPI
   ( cd "$1"
@@ -45,4 +47,5 @@ build() {   # build CARPETA RASPPI
 }
 build circle64 3
 build circle64-rpi4 4
+build circle64-rpi5 5
 echo CIRCLE64_BUILD_OK

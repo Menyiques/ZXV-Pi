@@ -1,8 +1,8 @@
-ZXV-Pi - la máquina ZX-V en una Raspberry Pi 3B o 400
-=====================================================
+ZXV-Pi - la máquina ZX-V en una Raspberry Pi 3B, 400 o 500
+===========================================================
 
-ZXV-Pi hace funcionar ZX-V en una Raspberry Pi 3B o en una Raspberry Pi 400
-(o Pi 4), sin sistema operativo (bare-metal), en lugar de las dos Raspberry
+ZXV-Pi hace funcionar ZX-V en una Raspberry Pi 3B, 400 (o Pi 4) o 500 (o
+Pi 5), sin sistema operativo (bare-metal), en lugar de las dos Raspberry
 Pi Pico 2 de la máquina original.
 
 Hay un paquete para cada modelo:
@@ -10,6 +10,8 @@ Hay un paquete para cada modelo:
   zxvpi-...-pi400.zip   Raspberry Pi 400 y Pi 4 (NUEVO, aún sin probar en
                         una Pi real: si no arranca, avisa con el zxvpi.txt
                         que deja en la tarjeta)
+  zxvpi-...-pi500.zip   Raspberry Pi 500 y Pi 5 (EXPERIMENTAL, sin probar:
+                        la base, Circle, aún no se ha probado en la 500)
 
 ZX-V es un proyecto de Cronomantic:
     https://github.com/cronomantic/ZX-V
@@ -42,9 +44,9 @@ Preparar la tarjeta
 4. Opcional, para el reloj y el Wi-Fi: edita wpa_supplicant.conf con el
    nombre y la clave de tu red (o elígela luego desde la ROM: EDIT > Wi-Fi).
 5. Ponla en la Pi, con la pantalla por HDMI y, en la Pi 3B, un teclado
-   USB (la Pi 400 usa el suyo). En la Pi 400 y la Pi 4, la pantalla en la
-   micro-HDMI 0, la más cercana a la ranura de la tarjeta: el sonido solo
-   sale por esa (no tienen jack, o no se usa).
+   USB (la 400 y la 500 usan el suyo). En la 400, la 500, la Pi 4 y la
+   Pi 5, la pantalla en la micro-HDMI 0, la más cercana a la ranura de la
+   tarjeta: el sonido solo sale por esa (no tienen jack, o no se usa).
 
 Los programas de la máquina (su unidad SD:) están en la carpeta "zxv" de
 la tarjeta; ahí se guarda lo que hagas con SAVE.
@@ -53,13 +55,16 @@ Qué hay en la tarjeta
 ---------------------
   zxvpi64.img            ZXV-Pi para la Pi 3B (64 bits)
   zxvpi64-rpi4.img       ZXV-Pi para la Pi 4 / 400, con armstub8-rpi4.bin
+  zxvpi64-rpi5.img       ZXV-Pi para la Pi 5 / 500
   config.txt, cmdline.txt  su configuración
   bootcode.bin, start.elf, fixup.dat              (Pi 3B)
   start4.elf, fixup4.dat, bcm2711-rpi-400.dtb     (Pi 4 / 400)
+  bcm2712-rpi-500.dtb, overlays/bcm2712d0.dtbo    (Pi 5 / 500: el resto
+                         del firmware va en su EEPROM)
                          el firmware de arranque de la Raspberry Pi
                          (Raspberry Pi Ltd / Broadcom; github.com/raspberrypi/firmware)
-  firmware/              el firmware del Wi-Fi de esa Pi (Cypress en la 3B,
-                         Synaptics en la 4 / 400; github.com/RPi-Distro/firmware-nonfree)
+  firmware/              el firmware del Wi-Fi de esa Pi (Cypress en la 3B y la
+                         5 / 500, Synaptics en la 4 / 400; github.com/RPi-Distro/firmware-nonfree)
   wpa_supplicant.conf    la red Wi-Fi (plantilla)
   zxv/zxvbench.zxv       ZXV-BENCH, prueba de velocidad: LOAD "zxvbench"
   zxv/spectrum.zxv       ZXV-Spectrum 1.0, un Spectrum 48K y 128K: LOAD "spectrum"

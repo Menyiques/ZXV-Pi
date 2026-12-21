@@ -45,6 +45,8 @@ spectrum/velocidad/out/
 third_party/circle64/
 third_party/circle64-rpi4/
 tarjeta-maquina/*.dtb
+tarjeta-maquina/overlays/
+third_party/circle64-rpi5/
 third_party/circle
 third_party/circle-qemu
 third_party/*.log

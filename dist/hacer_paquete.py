@@ -4,6 +4,7 @@
   python dist/hacer_paquete.py [VERSION]
       ->  dist/out/zxvpi-VERSION-pi3b.zip    (Raspberry Pi 3B)
           dist/out/zxvpi-VERSION-pi400.zip   (Raspberry Pi 4 / 400)
+          dist/out/zxvpi-VERSION-pi500.zip   (Raspberry Pi 5 / 500)
 
 Cada paquete coge de tarjeta-maquina/ lo común (cmdline.txt, la plantilla del
 Wi-Fi, la carpeta zxv/) y lo de su modelo (kernel, firmware de arranque y del
@@ -50,6 +51,15 @@ MODELS = {
         "config": "# ZXV-Pi (máquina) en la Raspberry Pi 4 / 400, 64 bits\n"
                   "arm_64bit=1\nkernel=zxvpi64-rpi4.img\nkernel_address=0x80000\n"
                   "armstub=armstub8-rpi4.bin\n" + HDMI.replace(
+                      "con sonido\n", "con sonido\n# (el sonido sale por la micro-HDMI 0)\n"),
+    },
+    "pi500": {
+        "files": ["bcm2712-rpi-500.dtb", "overlays/bcm2712d0.dtbo", "zxvpi64-rpi5.img",
+                  "firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.bin", "firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.clm_blob",
+                  "firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.txt"],
+        "licences": ["LEEME-licencias.txt", "LICENCE.cypress", "GPL-2.0.txt"],
+        "config": "# ZXV-Pi (máquina) en la Raspberry Pi 5 / 500, 64 bits (experimental)\n"
+                  "arm_64bit=1\nkernel=zxvpi64-rpi5.img\nkernel_address=0x80000\n" + HDMI.replace(
                       "con sonido\n", "con sonido\n# (el sonido sale por la micro-HDMI 0)\n"),
     },
 }

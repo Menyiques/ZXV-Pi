@@ -6,7 +6,12 @@
 # Reutiliza el Circle ya compilado de Next Baremetal.
 #
 ifeq ($(strip $(MACHINE)),1)
-ifeq ($(strip $(RPI4)),1)
+ifeq ($(strip $(RPI5)),1)
+# Pi 5 y Pi 500: Circle compilado con RASPPI=5 (third_party/circle64-rpi5)
+CIRCLEHOME = ../third_party/circle64-rpi5
+B          = build/m64-rpi5
+TARGET     = zxvpi64-rpi5
+else ifeq ($(strip $(RPI4)),1)
 # Pi 4 y Pi 400: Circle compilado con RASPPI=4 (third_party/circle64-rpi4)
 CIRCLEHOME = ../third_party/circle64-rpi4
 B          = build/m64-rpi4

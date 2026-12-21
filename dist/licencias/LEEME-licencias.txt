@@ -1,7 +1,7 @@
 Licencias de lo que va en la tarjeta de ZXV-Pi
 ==============================================
 
-zxvpi64.img, zxvpi64-rpi4.img
+zxvpi64.img, zxvpi64-rpi4.img, zxvpi64-rpi5.img
                      ZXV-Pi, GPL 3 (LICENSE). Código fuente:
                      https://github.com/Menyiques/ZXV-Pi
                      Enlaza Circle (GPL 3), wpa_supplicant (BSD), FatFs y el
@@ -11,11 +11,17 @@ bootcode.bin, start.elf, fixup.dat (Pi 3B)
 start4.elf, fixup4.dat, bcm2711-rpi-400.dtb (Pi 4 / 400)
                      firmware de arranque de la Raspberry Pi: LICENCE.broadcom
                      (de https://github.com/raspberrypi/firmware)
+bcm2712-rpi-500.dtb, overlays/bcm2712d0.dtbo (Pi 5 / 500)
+                     del núcleo Linux, GPL 2 (GPL-2.0.txt)
+                     (de https://github.com/raspberrypi/firmware)
 Wi-Fi de la Pi 3B (de https://github.com/RPi-Distro/firmware-nonfree):
   firmware/brcmfmac43430-sdio.bin, .clm_blob   LICENCE.cypress
   firmware/brcmfmac43430-sdio.txt              GPL 2 (GPL-2.0.txt)
 Wi-Fi de la Pi 4 / 400 (de https://github.com/RPi-Distro/firmware-nonfree):
   firmware/brcmfmac43456-sdio.*                LICENCE.synaptics
+Wi-Fi de la Pi 5 / 500 (de https://github.com/RPi-Distro/firmware-nonfree):
+  firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.bin, .clm_blob   LICENCE.cypress
+  firmware/brcmfmac43455-sdio.raspberrypi,5-model-b.txt              GPL 2 (GPL-2.0.txt)
 zxv/zxvbench.zxv     ZXV-Pi, GPL 3
 zxv/spectrum.zxv     ZXV-Spectrum, GPL 3: https://github.com/Menyiques/ZXV-Spectrum
 

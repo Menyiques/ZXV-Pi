@@ -1,4 +1,4 @@
-# ZXV-Pi (máquina), 64 bits: Raspberry Pi 3B y Raspberry Pi 4 / 400
+# ZXV-Pi (máquina), 64 bits: Raspberry Pi 3B, 4 / 400 y 5 / 500
 arm_64bit=1
 kernel_address=0x80000
 
@@ -9,6 +9,10 @@ kernel=zxvpi64.img
 # Pi 4 y Pi 400: su kernel y el armstub de Circle
 kernel=zxvpi64-rpi4.img
 armstub=armstub8-rpi4.bin
+
+[pi5]
+# Pi 5 y Pi 500 (con bcm2712-rpi-500.dtb y overlays/bcm2712d0.dtbo)
+kernel=zxvpi64-rpi5.img
 
 [all]
 # 640x480 a 60 Hz (CEA 1), como la máquina; HDMI con sonido
