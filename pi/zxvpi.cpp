@@ -653,7 +653,9 @@ public:
 		m_pFrameBuffer = new CBcmFrameBuffer (ZXV_OUT_W, ZXV_OUT_H, 16, ZXV_OUT_W, ZXV_OUT_H * 2);
 		if (!m_pFrameBuffer->Initialize ()) return FALSE;
 
+#ifndef ZXV_NOUSB	// solo para probar en QEMU raspi4b, que no emula el PCIe (el USB) de la Pi 4
 		if (!m_USBHCI.Initialize ()) return FALSE;
+#endif
 
 
 		// La tarjeta de la máquina: la carpeta zxv/ de la SD
@@ -932,7 +934,11 @@ private:
 
 	void PollKeyboard (void)
 	{
+#ifndef ZXV_NOUSB
 		if (m_USBHCI.UpdatePlugAndPlay ())
+#else
+		if (0)
+#endif
 		{
 			if (!m_pKeyboard)
 			{

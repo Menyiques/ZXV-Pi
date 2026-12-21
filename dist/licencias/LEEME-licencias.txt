@@ -1,16 +1,26 @@
 Licencias de lo que va en la tarjeta de ZXV-Pi
 ==============================================
 
-zxvpi64.img          ZXV-Pi, GPL 3 (LICENSE). Código fuente:
+zxvpi64.img, zxvpi64-rpi4.img
+                     ZXV-Pi, GPL 3 (LICENSE). Código fuente:
                      https://github.com/Menyiques/ZXV-Pi
                      Enlaza Circle (GPL 3), wpa_supplicant (BSD), FatFs y el
                      sintetizador del SDK de ZX-V (MIT, (c) Cronomantic).
-bootcode.bin, start.elf, fixup.dat
+armstub8-rpi4.bin    (Pi 4 / 400) de Circle, GPL 3
+bootcode.bin, start.elf, fixup.dat (Pi 3B)
+start4.elf, fixup4.dat, bcm2711-rpi-400.dtb (Pi 4 / 400)
                      firmware de arranque de la Raspberry Pi: LICENCE.broadcom
                      (de https://github.com/raspberrypi/firmware)
-firmware/*.bin, *.clm_blob   LICENCE.cypress
-firmware/*.txt       GPL 2 (GPL-2.0.txt)
+Wi-Fi de la Pi 3B (de https://github.com/RPi-Distro/firmware-nonfree):
+  firmware/brcmfmac43430-sdio.bin, .clm_blob   LICENCE.cypress
+  firmware/brcmfmac43430-sdio.txt              GPL 2 (GPL-2.0.txt)
+Wi-Fi de la Pi 4 / 400 (de https://github.com/RPi-Distro/firmware-nonfree):
+  firmware/brcmfmac43456-sdio.*                LICENCE.synaptics
 zxv/zxvbench.zxv     ZXV-Pi, GPL 3
+zxv/spectrum.zxv     ZXV-Spectrum, GPL 3: https://github.com/Menyiques/ZXV-Spectrum
 
-La ROM de ZX-V (rom.bin, romdisk.bin) no va en este paquete: es de
-Cronomantic (https://github.com/cronomantic/ZX-V) y se baja con obtener_rom.
+Cada paquete lleva solo los ficheros y las licencias de su modelo.
+
+Ni la ROM de ZX-V (rom.bin, romdisk.bin) ni la del Spectrum van en estos
+paquetes. La de ZX-V es de Cronomantic (https://github.com/cronomantic/ZX-V)
+y se baja con obtener_rom; la del Spectrum la pone cada uno.

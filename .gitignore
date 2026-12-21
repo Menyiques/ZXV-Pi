@@ -43,6 +43,8 @@ spectrum/velocidad/out/
 
 # Circle se baja aparte (third_party/build_circle64.sh); va como submódulo o se clona
 third_party/circle64/
+third_party/circle64-rpi4/
+tarjeta-maquina/*.dtb
 third_party/circle
 third_party/circle-qemu
 third_party/*.log

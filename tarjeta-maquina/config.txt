@@ -1,8 +1,18 @@
-# ZXV-Pi (máquina) en la Raspberry Pi 3B, 64 bits
+# ZXV-Pi (máquina), 64 bits: Raspberry Pi 3B y Raspberry Pi 4 / 400
 arm_64bit=1
-kernel=zxvpi64.img
 kernel_address=0x80000
+
+[pi3]
+kernel=zxvpi64.img
+
+[pi4]
+# Pi 4 y Pi 400: su kernel y el armstub de Circle
+kernel=zxvpi64-rpi4.img
+armstub=armstub8-rpi4.bin
+
+[all]
 # 640x480 a 60 Hz (CEA 1), como la máquina; HDMI con sonido
+# (en la Pi 4 / 400, por la salida micro-HDMI 0)
 hdmi_force_hotplug=1
 hdmi_group=1
 hdmi_mode=1

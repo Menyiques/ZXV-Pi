@@ -6,9 +6,16 @@
 # Reutiliza el Circle ya compilado de Next Baremetal.
 #
 ifeq ($(strip $(MACHINE)),1)
+ifeq ($(strip $(RPI4)),1)
+# Pi 4 y Pi 400: Circle compilado con RASPPI=4 (third_party/circle64-rpi4)
+CIRCLEHOME = ../third_party/circle64-rpi4
+B          = build/m64-rpi4
+TARGET     = zxvpi64-rpi4
+else
 CIRCLEHOME = ../third_party/circle64
 B          = build/m64
 TARGET     = zxvpi64
+endif
 else ifeq ($(strip $(A64)),1)
 CIRCLEHOME = ../third_party/circle64
 B          = build/a64
@@ -41,6 +48,10 @@ LIBS       = $(CIRCLEHOME)/lib/libcircle.a
 endif
 EXTRACLEAN = -r build
 
+# NOUSB=1: sin USB, solo para probar en QEMU raspi4b (no emula el PCIe de la Pi 4)
+ifeq ($(strip $(NOUSB)),1)
+DEFINE    += -DZXV_NOUSB
+endif
 ifeq ($(strip $(TRACE)),1)
 DEFINE    += -DZXV_TRACE
 endif
