@@ -17,6 +17,8 @@
 #include <circle/logger.h>
 #include <circle/bcmframebuffer.h>
 #include <circle/bcmpropertytags.h>
+#include <circle/machineinfo.h>
+#include <circle/stdarg.h>
 #include <circle/usb/usbhcidevice.h>
 #include <circle/usb/usbkeyboard.h>
 #include <circle/usb/usbgamepad.h>
@@ -650,17 +652,43 @@ public:
 		if (!m_Interrupt.Initialize ()) return FALSE;
 		if (!m_Timer.Initialize ()) return FALSE;
 
+		// La tarjeta lo primero: así zxvpi.txt cuenta hasta dónde llega el
+		// arranque aunque la pantalla o el USB fallen (cada paso se guarda)
+		m_Timer.SetTime (DaysFrom1970 (2026, 1, 1) * 86400, TRUE);
+		boolean bCard = m_EMMC.Initialize () && f_mount (&m_FileSystem, "SD:", 1) == FR_OK;
+		m_bCard = bCard;
+		Step ("arranque: %s, %s", CMachineInfo::Get ()->GetMachineName (), bCard ? "tarjeta montada" : "SIN tarjeta");
+
+		// La pantalla: 640x480 a 16 bits con dos páginas; si no, con una
 		m_pFrameBuffer = new CBcmFrameBuffer (ZXV_OUT_W, ZXV_OUT_H, 16, ZXV_OUT_W, ZXV_OUT_H * 2);
-		if (!m_pFrameBuffer->Initialize ()) return FALSE;
+		if (m_pFrameBuffer->Initialize ())
+			m_nPages = 2;
+		else
+		{
+			Step ("pantalla: sin doble pagina, pruebo con una");
+			delete m_pFrameBuffer;
+			m_pFrameBuffer = new CBcmFrameBuffer (ZXV_OUT_W, ZXV_OUT_H, 16, ZXV_OUT_W, ZXV_OUT_H);
+			if (!m_pFrameBuffer->Initialize ())
+			{
+				Step ("pantalla: el firmware no da 640x480 a 16 bits; paro");
+				return FALSE;
+			}
+			m_nPages = 1;
+		}
+		Step ("pantalla lista: %ux%u, %u bits, pitch %u, %u pagina(s)", m_pFrameBuffer->GetWidth (),
+		      m_pFrameBuffer->GetHeight (), m_pFrameBuffer->GetDepth (), m_pFrameBuffer->GetPitch (), m_nPages);
 
 #ifndef ZXV_NOUSB	// solo para probar en QEMU raspi4b, que no emula el PCIe (el USB) de la Pi 4
-		if (!m_USBHCI.Initialize ()) return FALSE;
+		if (!m_USBHCI.Initialize ())
+		{
+			Step ("USB: no arranca; paro");
+			return FALSE;
+		}
+		Step ("USB listo");
 #endif
 
-
 		// La tarjeta de la máquina: la carpeta zxv/ de la SD
-		m_Timer.SetTime (DaysFrom1970 (2026, 1, 1) * 86400, TRUE);
-		if (m_EMMC.Initialize () && f_mount (&m_FileSystem, "SD:", 1) == FR_OK)
+		if (bCard)
 			m_pSD = fs_fatfs_init ("SD:/zxv");
 		if (!m_pSD) m_Logger.Write (FromKernel, LogWarning, "sin tarjeta para la maquina");
 
@@ -766,11 +794,12 @@ public:
 				(unsigned) (CTimer::GetClockTicks64 () - t0), (unsigned) m_pMachine->cpu.instret);
 
 			// Imagen: a la página oculta y cambio en el siguiente VSYNC
-			nPage ^= 1;
+			if (m_nPages == 2) nPage ^= 1;
 			u16 *pDst = pFB + nPage * ZXV_OUT_H * nPitch;
 			for (unsigned y = 0; y < ZXV_OUT_H; y++)
 				memcpy (pDst + y * nPitch, m_pMachine->fb + y * ZXV_OUT_W, ZXV_OUT_W * 2);
-			m_pFrameBuffer->SetVirtualOffset (0, nPage * ZXV_OUT_H);
+			if (m_nPages == 2)
+				m_pFrameBuffer->SetVirtualOffset (0, nPage * ZXV_OUT_H);
 
 			// Sonido
 			// GetQueueFramesAvail () es lo que hay en la cola esperando a
@@ -863,6 +892,18 @@ private:
 
 	// El registro (lo que saldría por el puerto serie) al final de
 	// SD:/zxvpi.txt, que se empieza de nuevo en cada arranque.
+	// Un paso del arranque: al registro y, con la tarjeta montada, a zxvpi.txt ya
+	void Step (const char *pFmt, ...)
+	{
+		va_list va;
+		va_start (va, pFmt);
+		CString Msg;
+		Msg.FormatV (pFmt, va);
+		va_end (va);
+		m_Logger.Write (FromKernel, LogNotice, "%s", (const char *) Msg);
+		if (m_bCard) SaveLog ();
+	}
+
 	void SaveLog (void)
 	{
 		static char Buf[4096];
@@ -1035,6 +1076,8 @@ private:
 	CWPASupplicant	       *m_pWPA = 0;
 	FATFS			m_FileSystem;
 	const zxv_fsops	       *m_pSD = 0;
+	boolean			m_bCard = FALSE;	// la SD montada (para zxvpi.txt)
+	unsigned		m_nPages = 2;		// páginas de la pantalla (doble búfer)
 	CBcmFrameBuffer	       *m_pFrameBuffer;
 	CSoundBaseDevice       *m_pSound;
 	CUSBKeyboardDevice     *m_pKeyboard;

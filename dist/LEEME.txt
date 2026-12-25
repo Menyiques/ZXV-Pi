@@ -7,11 +7,15 @@ Pi Pico 2 de la máquina original.
 
 Hay un paquete para cada modelo:
   zxvpi-...-pi3b.zip    Raspberry Pi 3B (probado)
-  zxvpi-...-pi400.zip   Raspberry Pi 400 y Pi 4 (NUEVO, aún sin probar en
-                        una Pi real: si no arranca, avisa con el zxvpi.txt
-                        que deja en la tarjeta)
+  zxvpi-...-pi400.zip   Raspberry Pi 400 y Pi 4 (probado en la 400)
   zxvpi-...-pi500.zip   Raspberry Pi 500 y Pi 5 (EXPERIMENTAL, sin probar:
                         la base, Circle, aún no se ha probado en la 500)
+
+IMPORTANTE en la Pi 400, 4, 500 y 5: el monitor, en la micro-HDMI 0 (la
+más cercana a la ranura de la tarjeta). En la otra salida se queda para
+siempre la pantalla de colores del firmware, aunque la máquina esté en
+marcha. Si algo falla, el fichero zxvpi.txt de la tarjeta cuenta paso a
+paso hasta dónde llegó el arranque.
 
 ZX-V es un proyecto de Cronomantic:
     https://github.com/cronomantic/ZX-V
