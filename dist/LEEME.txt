@@ -37,6 +37,8 @@ la tarjeta (rom.bin y romdisk.bin):
       python obtener_rom.py E:\
 
 (E:\ es la tarjeta; en Linux o Mac, su carpeta, por ejemplo /media/SD.)
+Si la Pi arranca y dice «Falta la ROM de ZX-V», es que la tarjeta no
+tiene rom.bin: falta este paso.
 Por defecto bajan la última versión; con -Tag v1.1.0 (o --tag v1.1.0), una
 concreta. ZXV-Pi está probado con la 1.1.0.
 

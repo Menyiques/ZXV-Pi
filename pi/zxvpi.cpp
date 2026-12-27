@@ -48,6 +48,7 @@ extern "C" {
 #include "jit_a64.h"
 #include "demo_bin.h"
 #include "fstest_bin.h"
+#include <circle/chargenerator.h>
 #ifndef ZXV_RUN
 #define ZXV_RUN jit_run
 #endif
@@ -763,6 +764,12 @@ public:
 			zxv_start (m_pMachine, 0x10040000u);
 			pProg = "ROM de ZX-V";
 		}
+		else if (strcmp (pProg, "rom") == 0)
+		{
+			// Sin rom.bin: un aviso en pantalla (la demo de prueba, que salía
+			// antes, parecía un fallo). La demo sigue con zxvprog=demo.
+			NoRomScreen ();
+		}
 		else
 		{
 			if (strcmp (pProg, "fstest") == 0)
@@ -814,6 +821,9 @@ public:
 			if (++nFrames == 300)
 			{
 				u64 now = CTimer::GetClockTicks64 ();
+				// Cada 5 s los 3 primeros minutos; luego, cada minuto
+				static unsigned nStatN = 0;
+				if (++nStatN <= 36 || nStatN % 12 == 0)
 				m_Logger.Write (FromKernel, LogNotice, "%u imagenes en %u ms, ocupado %u %%, %u M ciclos/s;"
 						" ARM %u MHz, %u C%s; sonido en cola %d",
 						nFrames, (unsigned) ((now - nStatT) / 1000),
@@ -825,13 +835,17 @@ public:
 				nStatT = now; nBusy = 0; nFrames = 0;
 			}
 
-			// Cada 10 s (cada minuto pasados 3): el registro a SD:/zxvpi.txt
-			// y la zona horaria de CTimer (para las fechas de FatFs)
-			if (++nTotal % 600 == 0 && (nTotal <= 10800 || nTotal % 3600 == 0))
-			{
+			// El registro a SD:/zxvpi.txt a los 10 s, 30 s, 1 min y 3 min, y
+			// luego cada 10 min: cada escritura toca el directorio raíz de la
+			// tarjeta, y un apagón a medias lo puede dejar dañado (el registro
+			// de Circle guarda 16 KB, de sobra para 10 min)
+			++nTotal;
+			if (nTotal == 600 || nTotal == 1800 || nTotal == 3600 || nTotal == 10800
+			    || (nTotal > 10800 && nTotal % 36000 == 0))
 				SaveLog ();
-				if (s_bClockSet) ApplyTimeZone ();     // el cambio de horario
-			}
+			// La zona horaria de CTimer (para las fechas de FatFs), cada minuto
+			if (nTotal % 3600 == 0 && s_bClockSet)
+				ApplyTimeZone ();     // el cambio de horario
 			if (s_bPrefsDirty)
 				SavePrefs ();
 
@@ -971,6 +985,65 @@ private:
 			m_Logger.Write (FromKernel, LogNotice, "red por cable: esperando conexion");
 		}
 		new CClockTask (m_pNet, m_Options.GetAppOptionString ("zxvntp", "pool.ntp.org"));
+	}
+
+	// Texto en la pantalla del kernel (fuente de Circle, 8x16, ASCII)
+	void DrawText (unsigned x, unsigned y, const char *pText, u16 nColor, unsigned nScale = 1)
+	{
+		static CCharGenerator Font;
+		u16 *pFB = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
+		unsigned nPitch = m_pFrameBuffer->GetPitch () / 2;
+		unsigned W = Font.GetCharWidth (), H = Font.GetCharHeight ();
+		for (; *pText; pText++, x += W * nScale)
+			for (unsigned cy = 0; cy < H; cy++)
+			{
+				CCharGenerator::TPixelLine Line = Font.GetPixelLine (*pText, cy);
+				for (unsigned cx = 0; cx < W; cx++)
+					if (Font.GetPixel (cx, Line))
+						for (unsigned sy = 0; sy < nScale; sy++)
+							for (unsigned sx = 0; sx < nScale; sx++)
+							{
+								unsigned px = x + cx * nScale + sx, py = y + cy * nScale + sy;
+								if (px < ZXV_OUT_W && py < ZXV_OUT_H)
+									pFB[py * nPitch + px] = nColor;
+							}
+			}
+	}
+
+	// No hay rom.bin en la tarjeta: se explica en pantalla cómo bajarla, y
+	// la máquina se queda ahí (con el registro guardado en zxvpi.txt)
+	void NoRomScreen (void)
+	{
+		m_Logger.Write (FromKernel, LogNotice, "ZXV-Pi: falta rom.bin en la tarjeta; aviso en pantalla");
+		u16 *pFB = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
+		unsigned nPitch = m_pFrameBuffer->GetPitch () / 2;
+		for (unsigned y = 0; y < ZXV_OUT_H; y++)
+			for (unsigned x = 0; x < ZXV_OUT_W; x++)
+				pFB[y * nPitch + x] = 0x0008;           // azul muy oscuro
+		if (m_nPages == 2)
+			m_pFrameBuffer->SetVirtualOffset (0, 0);
+
+		const u16 White = 0xFFFF, Yellow = 0xFFE0, Cyan = 0x07FF, Grey = 0xBDF7;
+		DrawText (48,  40, "ZXV-Pi", Cyan, 3);
+		DrawText (48, 110, "Falta la ROM de ZX-V", Yellow, 2);
+		DrawText (48, 150, "No hay rom.bin en la tarjeta. La ROM no va en el paquete:", White);
+		DrawText (48, 170, "hay que bajarla de la pagina oficial de ZX-V.", White);
+		DrawText (48, 210, "1. Pon esta tarjeta en el PC.", White);
+		DrawText (48, 230, "2. Desde la carpeta del zip de ZXV-Pi, ejecuta:", White);
+		DrawText (64, 255, "Windows:", White);
+		DrawText (64, 275, "powershell -ExecutionPolicy Bypass -File obtener_rom.ps1 E:\\", Yellow);
+		DrawText (64, 300, "Con Python:  python obtener_rom.py E:\\", Yellow);
+		DrawText (48, 330, "   (cambia E: por la letra de la tarjeta)", Grey);
+		DrawText (48, 360, "3. Vuelve a poner la tarjeta en la Pi.", White);
+		DrawText (48, 410, "La ROM es de Cronomantic: github.com/cronomantic/ZX-V", Grey);
+		DrawText (48, 430, "Mas detalles en LEEME.txt", Grey);
+
+		for (unsigned n = 0;; n++)
+		{
+			CTimer::SimpleMsDelay (1000);
+			if (m_bCard && (n == 10 || n == 60))
+				SaveLog ();
+		}
 	}
 
 	void PollKeyboard (void)
