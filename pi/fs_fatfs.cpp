@@ -51,6 +51,16 @@ static int Err (FRESULT r, const char *p)
 	}
 }
 
+// Los ficheros abiertos, para cerrarlos todos al apagar
+#define MAX_OPEN 32
+static FIL *s_pOpen[MAX_OPEN];
+
+static void Track (FIL *f, FIL *nw)
+{
+	for (unsigned i = 0; i < MAX_OPEN; i++)
+		if (s_pOpen[i] == f) { s_pOpen[i] = nw; return; }
+}
+
 static int Open (void *u, const char *p, unsigned mode, void **h)
 {
 	char hp[300];
@@ -66,6 +76,7 @@ static int Open (void *u, const char *p, unsigned mode, void **h)
 	if (r != FR_OK) { delete f; return Err (r, p); }
 	if ((mode & ZXV_FO_TRUNC) && !(mode & ZXV_FO_CREATE)) f_truncate (f);
 	if (mode & ZXV_FO_APPEND) f_lseek (f, f_size (f));
+	Track (0, f);
 	*h = f;
 	return 0;
 }
@@ -99,6 +110,7 @@ static int Seek (void *u, void *h, int32_t off, int whence)
 static int Close (void *u, void *h)
 {
 	FRESULT r = f_close ((FIL *) h);
+	Track ((FIL *) h, 0);
 	delete (FIL *) h;
 	return Err (r, 0);
 }
@@ -179,6 +191,16 @@ static int MkDir (void *u, const char *p)
 }
 
 static const zxv_fsops s_Ops = { Open, Read, Write, Seek, Close, Stat, Remove, Rename, MkDir, List, 0 };
+
+void fs_fatfs_close_all (void)
+{
+	for (unsigned i = 0; i < MAX_OPEN; i++)
+		if (s_pOpen[i])
+		{
+			f_close (s_pOpen[i]);
+			s_pOpen[i] = 0;         // el FIL se queda: la máquina ya no sigue
+		}
+}
 
 const zxv_fsops *fs_fatfs_init (const char *pRoot)
 {

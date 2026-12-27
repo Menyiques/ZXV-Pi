@@ -213,6 +213,18 @@ static unsigned ArmMHz (void)
 	return r.nRate / 1000000;
 }
 
+// La fuente no da bastante ahora mismo (no "hubo"): entonces no se escribe
+// en la tarjeta lo que puede esperar (el registro y las preferencias), porque
+// una caída de tensión a mitad de una escritura la puede dejar dañada
+static boolean UnderVoltageNow (void)
+{
+	CBcmPropertyTags Tags;
+	TPropertyTagSimple t;
+	t.nValue = 0;
+	if (!Tags.GetTag (PROPTAG_GET_THROTTLED, &t, sizeof t, 4)) return FALSE;
+	return (t.nValue & 0x1) != 0;
+}
+
 static const char *PowerState (void)
 {
 	CBcmPropertyTags Tags;
@@ -846,8 +858,11 @@ public:
 			// La zona horaria de CTimer (para las fechas de FatFs), cada minuto
 			if (nTotal % 3600 == 0 && s_bClockSet)
 				ApplyTimeZone ();     // el cambio de horario
-			if (s_bPrefsDirty)
+			if (s_bPrefsDirty && nTotal % 60 == 0 && !UnderVoltageNow ())
 				SavePrefs ();
+			// El registro que esperó por la subtensión, en cuanto pase
+			if (m_bLogPending && nTotal % 300 == 0)
+				SaveLog ();
 
 			// 60 imágenes por segundo exactas
 			nNext += 1000000 / 60;
@@ -918,8 +933,16 @@ private:
 		if (m_bCard) SaveLog ();
 	}
 
-	void SaveLog (void)
+	void SaveLog (boolean bForce = FALSE)
 	{
+		if (!bForce && UnderVoltageNow ())
+		{
+			if (!m_bLogPending)
+				m_Logger.Write (FromKernel, LogNotice, "subtension: el registro espera para no escribir en la tarjeta");
+			m_bLogPending = TRUE;
+			return;
+		}
+		m_bLogPending = FALSE;
 		static char Buf[4096];
 		FIL f;
 		BYTE mode = m_bLogStarted ? (FA_WRITE | FA_OPEN_APPEND) : (FA_WRITE | FA_CREATE_ALWAYS);
@@ -1108,6 +1131,7 @@ private:
 			memset (m_PrevKeys, 0, sizeof m_PrevKeys);
 		}
 
+		boolean bShutdown = FALSE;
 		while (s_nRepTail != s_nRepHead)
 		{
 			const TKeyReport &r = s_Reports[s_nRepTail & 63];
@@ -1124,12 +1148,52 @@ private:
 			{
 				u8 k = r.Keys[i];
 				if (k < 4 || HasKey (m_PrevKeys, k)) continue;
+				// Ctrl+Alt+Fin: apagado ordenado (no llega a la máquina;
+				// Ctrl+Alt+Supr es el reset de ZX-V)
+				if (k == 0x4D && (r.Mods & 0x11) && (r.Mods & 0x44))
+				{
+					bShutdown = TRUE;
+					continue;
+				}
 				if (k == 0x53) m_bNumLock = !m_bNumLock;
 				zxv_key (m_pMachine, k, 1, zxv_key_char (ZXV_KB_ES, k, r.Mods, m_bNumLock));
 			}
 			memcpy (m_PrevKeys, r.Keys, 6);
 			s_nRepTail++;
 		}
+		if (bShutdown)
+			Shutdown ();
+	}
+
+	// Apagado ordenado: cierra los ficheros de la máquina, guarda el registro
+	// y las preferencias, desmonta la tarjeta y dice que ya se puede
+	// desenchufar. No vuelve.
+	void Shutdown (void)
+	{
+		m_Logger.Write (FromKernel, LogNotice, "apagado ordenado (Ctrl+Alt+Fin)%s", PowerState ());
+		if (m_pSound) m_pSound->Cancel ();
+		if (m_bCard)
+		{
+			fs_fatfs_close_all ();
+			if (s_bPrefsDirty) SavePrefs ();
+			SaveLog (TRUE);
+			f_mount (0, "SD:", 0);
+			m_bCard = FALSE;
+		}
+
+		u16 *pFB = (u16 *) (uintptr) m_pFrameBuffer->GetBuffer ();
+		unsigned nPitch = m_pFrameBuffer->GetPitch () / 2;
+		for (unsigned y = 0; y < ZXV_OUT_H; y++)
+			for (unsigned x = 0; x < ZXV_OUT_W; x++)
+				pFB[y * nPitch + x] = 0x0000;
+		if (m_nPages == 2)
+			m_pFrameBuffer->SetVirtualOffset (0, 0);
+		DrawText (48, 180, "ZXV-Pi apagado", 0x07FF, 3);
+		DrawText (48, 260, "La tarjeta esta cerrada: ya puedes desenchufar la Pi.", 0xFFFF);
+		DrawText (48, 290, "Para volver a encenderla, desenchufala y vuelve a enchufarla.", 0xBDF7);
+
+		for (;;)
+			CTimer::SimpleMsDelay (1000);
 	}
 
 	CActLED			m_ActLED;
@@ -1149,7 +1213,8 @@ private:
 	CWPASupplicant	       *m_pWPA = 0;
 	FATFS			m_FileSystem;
 	const zxv_fsops	       *m_pSD = 0;
-	boolean			m_bCard = FALSE;	// la SD montada (para zxvpi.txt)
+	boolean			m_bCard = FALSE;
+	boolean			m_bLogPending = FALSE;	// el registro esperó por la subtensión	// la SD montada (para zxvpi.txt)
 	unsigned		m_nPages = 2;		// páginas de la pantalla (doble búfer)
 	CBcmFrameBuffer	       *m_pFrameBuffer;
 	CSoundBaseDevice       *m_pSound;

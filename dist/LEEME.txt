@@ -57,6 +57,18 @@ Preparar la tarjeta
 Los programas de la máquina (su unidad SD:) están en la carpeta "zxv" de
 la tarjeta; ahí se guarda lo que hagas con SAVE.
 
+Apagar
+------
+Antes de desenchufar la Pi, pulsa Ctrl+Alt+Fin: ZXV-Pi cierra la tarjeta y
+dice cuándo ya se puede desenchufar. (Ctrl+Alt+Supr es otra cosa: el reset
+de ZX-V, que reinicia la máquina.) Desenchufar sin más suele ir bien, pero
+si coincide con una escritura la tarjeta se puede dañar.
+
+Usa una buena fuente de alimentación (la oficial de cada Pi). Con una floja
+la Pi va en subtensión (sale en zxvpi.txt), y una caída a mitad de una
+escritura puede dañar la tarjeta. Mientras dure la subtensión, ZXV-Pi no
+guarda el registro ni las preferencias: espera a que pase.
+
 Qué hay en la tarjeta
 ---------------------
   zxvpi64.img            ZXV-Pi para la Pi 3B (64 bits)
