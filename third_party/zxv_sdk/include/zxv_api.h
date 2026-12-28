@@ -79,6 +79,8 @@ static inline int zxv_smp_upload(uint32_t dst, const void *src, uint32_t len)
  * y desde cuál vuelve a empezar el bucle (len o más: sin bucle). */
 static inline int zxv_smp_define(int slot, uint32_t addr, int fmt, uint32_t len, uint32_t loop)
 {
+    if (slot < 0 || slot >= ZXV_SMP_SLOTS)
+        return ZXV_E_RANGE;     /* (un número negativo escribía dentro de la memoria de las muestras) */
     uint32_t e[3] = { addr | (uint32_t)fmt << 24, len, loop };
     return zxv_smp_upload(ZXV_SMP_TABLE + (uint32_t)slot * ZXV_SMP_SLOT_SIZE, e, sizeof e);
 }

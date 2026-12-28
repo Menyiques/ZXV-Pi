@@ -286,15 +286,16 @@ static void sound_slice(zxv_machine *m, unsigned k)
 {
     uint8_t *ram = m->cpu.ram;
     unsigned pos = k * (ZXV_SAMPLES / ZXV_SLICES);
-    static const uint16_t ctl_off[4] = { 1, 2, 3, 0x0C };
+    static const uint16_t ctl_off[5] = { 1, 2, 3, 0x0C, 0x0D };
+    static const uint8_t ctl_reg[5] = { SND_REG_STEREO, SND_REG_VOLUME, SND_REG_AFLAGS, SND_REG_SMPVOL, SND_REG_AYATT };
     unsigned i;
     uint16_t head, tail;
     uint32_t t0 = (uint32_t)frame_t0(m);
 
     m->beep_direct[k] = ram[O_SOUND] & 1;
-    for (i = 0; i < 4; i++) {
+    for (i = 0; i < 5; i++) {
         uint8_t v = ram[O_SOUND + ctl_off[i]];
-        if (v != m->sh_ctl[i]) { m->sh_ctl[i] = v; add_event(m, pos, SND_REG_STEREO + i, v); }
+        if (v != m->sh_ctl[i]) { m->sh_ctl[i] = v; add_event(m, pos, ctl_reg[i], v); }
     }
     /* Cola del AY */
     head = rd16(m, O_SOUND + 4); tail = rd16(m, O_SOUND + 6);

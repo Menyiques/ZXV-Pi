@@ -30,6 +30,10 @@ static void write_reg(sndsynth_t *s, unsigned reg, uint8_t val)
         s->aflags = val;
     else if (reg == SND_REG_SMPVOL)
         s->smpvol = val;
+    else if (reg == SND_REG_AYATT) {
+        s->ayatt = val;
+        s->aygain = ((255 - val) * 65536 + 127) / 255;  /* de 65.536 (nada) a 0 (callados) */
+    }
     else if (reg == SND_REG_SMPKEY_HI)
         s->smpkey_hi = (uint8_t)(val & 0x0F);
     else if (reg == SND_REG_SMPKEY) {
@@ -47,7 +51,8 @@ void sndsynth_state(const sndsynth_t *s, uint8_t state[SND_STATE])
     state[SND_REG_VOLUME] = s->volume;
     state[SND_REG_AFLAGS] = s->aflags;
     state[SND_REG_SMPVOL] = s->smpvol;
-    state[SND_REGS] = 0;
+    state[SND_REG_SMPKEY_HI] = state[SND_REG_SMPKEY] = 0;      /* no son estado */
+    state[SND_REG_AYATT] = s->ayatt;
 }
 
 void sndsynth_begin(sndsynth_t *s, const snd_span_t *f, unsigned offset)
@@ -60,6 +65,8 @@ void sndsynth_begin(sndsynth_t *s, const snd_span_t *f, unsigned offset)
             if (want != now[r])
                 write_reg(s, r, want);
         }
+        if (f->state[SND_REG_AYATT] != s->ayatt)
+            write_reg(s, SND_REG_AYATT, f->state[SND_REG_AYATT]);
     }
     if (f && f->smp && f->smp_ch < SND_SMP_CHANNELS) {
         /* El estado de un canal de muestras (CTRL, sin disparar ni parar). */
@@ -127,6 +134,11 @@ void sndsynth_render(sndsynth_t *s, unsigned n, uint32_t *out)
             int16_t o[2];
             ays_step(&s->ay[0], ch);
             ays_step(&s->ay[1], ch2);
+            if (s->ayatt)               /* AY_ATTEN: los dos AY, también lo de la envolvente; sin él, ni se toca */
+                for (int k = 0; k < 3; k++) {
+                    ch[k] = ch[k] * s->aygain >> 16;
+                    ch2[k] = ch2[k] * s->aygain >> 16;
+                }
             aymix_sample_x(&s->mix, ch, ch2, s->beep, s->stereo, s->volume, s->aflags & 1,
                            (xl[i] >> 2) * g >> 14, (xr[i] >> 2) * g >> 14, o);
             *out++ = (uint16_t)o[0] | (uint32_t)(uint16_t)o[1] << 16;

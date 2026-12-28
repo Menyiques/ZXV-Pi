@@ -178,6 +178,7 @@
 #define ZXV_I_KEY_TAIL          (ZXV_INPUT_REGS + 0x09u)   /* u8, programa  */
 #define ZXV_I_KEYMAP            (ZXV_INPUT_REGS + 0x10u)   /* 32 x u8       */
 #define ZXV_I_KEY_MODS          (ZXV_INPUT_REGS + 0x30u)   /* u8            */
+#define ZXV_I_KBD_INFO          (ZXV_INPUT_REGS + 0x31u)   /* u8, ZXV_KBD_NONE (D262) */
 #define ZXV_I_JOY0              (ZXV_INPUT_REGS + 0x40u)   /* u16           */
 #define ZXV_I_JOY1              (ZXV_INPUT_REGS + 0x42u)   /* u16           */
 #define ZXV_I_JOY2              (ZXV_INPUT_REGS + 0x44u)   /* u16, el tercer mando (D122) */
@@ -199,6 +200,8 @@
 #define ZXV_KEY_FIFO_LEN        64
 
 #define ZXV_KEY_SPECIAL         0xF000u     /* 0xF000 | código HID */
+
+#define ZXV_KBD_NONE            0x01u       /* KBD_INFO: no hay ningún teclado (0: lo hay, o no se sabe) */
 
 #define ZXV_JOY_RIGHT           0x0001u
 #define ZXV_JOY_LEFT            0x0002u
@@ -223,6 +226,7 @@
 #define ZXV_S_AY_TAIL           (ZXV_SOUND_REGS + 0x06u)   /* u16, sistema  */
 #define ZXV_S_BEEP_HEAD         (ZXV_SOUND_REGS + 0x08u)   /* u16, programa */
 #define ZXV_S_BEEP_TAIL         (ZXV_SOUND_REGS + 0x0Au)   /* u16, sistema  */
+#define ZXV_S_AY_ATTEN          (ZXV_SOUND_REGS + 0x0Du)   /* u8: cuánto se bajan los dos AY en la mezcla (0, nada; 255, callados) */
 #define ZXV_S_AY_REGS           (ZXV_SOUND_REGS + 0x10u)   /* 16 x u8       */
 #define ZXV_S_AY2_REGS          (ZXV_SOUND_REGS + 0x20u)   /* 16 x u8, el segundo AY */
 #define ZXV_AY_FIFO_LEN         256
@@ -294,6 +298,7 @@
 
 /* Las preferencias de la máquina, que guarda la plataforma (spec §7.11). */
 #define ZXV_PREF_NO_CLICK       0x01u   /* las teclas del editor, sin clic */
+#define ZXV_PREF_BOOT_MENU      0x02u   /* arrancar en el menú de arranque (D237) */
 #define ZXV_PREFS_MASK          0x0Fu   /* los bits que pueden tener sentido en una 1.x (los demás, a 0) */
 
 /* El idioma de la máquina: su código ISO 639-1, dos letras minúsculas. */
@@ -411,8 +416,9 @@
 
 /* Códigos de error (negativos, D221): del -1 al -63, los de la ROM (estos);
  * del -64 al -127, los de las bibliotecas del SDK (ZXV_SAVE_E_DAMAGED -64,
- * ZXV_SAVE_E_VERSION -65, ZXV_INFLATE_E_DATA -66, ZXV_INFLATE_E_SPACE -67;
- * uno nuevo, el siguiente libre). Ninguno cambia de número en las 1.x. */
+ * ZXV_SAVE_E_VERSION -65, ZXV_INFLATE_E_DATA -66, ZXV_INFLATE_E_SPACE -67,
+ * ZXV_TEXTS_E_DATA -68 a ZXV_TEXTS_E_SPACE -71; uno nuevo, el siguiente
+ * libre). Ninguno cambia de número en las 1.x. */
 #define ZXV_OK                  0
 #define ZXV_E_NOENT             (-1)    /* no existe */
 #define ZXV_E_EXIST             (-2)    /* ya existe */

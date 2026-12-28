@@ -20,7 +20,13 @@
 #define SND_REG_AFLAGS  34
 #define SND_REG_SMPVOL  35              /* el volumen de los canales de muestras */
 #define SND_REGS        36
-#define SND_STATE       37              /* el estado: los registros y un cero */
+/* ... y uno más, que llegó después (D267) y no pudo ir seguido, porque el
+ * 36 y el 37 ya eran de las colas de los programas (SMPKEY): cuánto se
+ * bajan los dos AY en la mezcla, de 0 (nada, como siempre) a 255 (callados). */
+#define SND_REG_AYATT   38
+/* El estado de un tramo: cada registro en su número, hasta AY_ATTEN; el 36
+ * y el 37, que no son estado, van a 0. */
+#define SND_STATE       39
 
 /* ... y los de los canales de muestras (smpsynth.h), desde el 64: 8 por
  * canal. */
@@ -38,10 +44,10 @@
 #define SND_REG_SMPKEY_HI 36
 #define SND_REG_SMPKEY  37
 
-/* Si reg es un registro (AY_STEREO y los demás, o un canal de muestras). */
+/* Si reg es un registro (AY_STEREO y los demás, AY_ATTEN o un canal de muestras). */
 static inline bool snd_reg_valid(unsigned reg)
 {
-    return reg < SND_REGS || reg == SND_REG_SMPKEY_HI || reg == SND_REG_SMPKEY ||
+    return reg < SND_REGS || reg == SND_REG_SMPKEY_HI || reg == SND_REG_SMPKEY || reg == SND_REG_AYATT ||
            (reg >= SND_REG_SMP && reg < SND_ALL);
 }
 
