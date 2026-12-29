@@ -29,6 +29,8 @@ typedef struct {
     smpsynth_t smp;                     /* con su memoria de sonido (smp.mem), o sin ella: NULL */
     aymix_t mix;
     uint8_t stereo, volume, aflags, smpvol;
+    uint8_t ayatt;                      /* AY_ATTEN: cuánto se bajan los AY (0, nada) */
+    int32_t aygain;                     /* lo que queda de ellos, en 16.16; solo con ayatt */
     uint8_t smpkey_hi;                  /* SMPKEY_HI, hasta el SMPKEY de su tramo (sndregs.h) */
     int32_t beep;                       /* el nivel del beeper, 0..65536 */
     snd_span_t f;                       /* el tramo en curso */

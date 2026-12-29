@@ -63,7 +63,7 @@ typedef struct zxv_machine {
     uint8_t  smpmem[SMP_SOUND_MEM];
     uint64_t sample0;               /* número de la primera muestra de la imagen */
     uint8_t  sh_regs[SND_ALL];      /* lo ya escrito (AY_REGS, SMP_REGS) */
-    uint8_t  sh_ctl[4];             /* STEREO VOLUME AFLAGS SMPVOL vistos */
+    uint8_t  sh_ctl[5];             /* STEREO VOLUME AFLAGS SMPVOL AY_ATTEN vistos */
     uint32_t ev[ZXV_MAX_EVENTS];
     uint32_t ev_seq[ZXV_MAX_EVENTS];
     unsigned nev;
