@@ -57,6 +57,9 @@ Preparar la tarjeta
 Los programas de la máquina (su unidad SD:) están en la carpeta "zxv" de
 la tarjeta; ahí se guarda lo que hagas con SAVE.
 
+Sin teclado: con la ROM 1.3.0 de ZX-V o posterior y un mando USB, el menú
+de arranque se abre solo a los tres segundos y se maneja con el mando.
+
 Apagar
 ------
 Antes de desenchufar la Pi, pulsa Ctrl+Alt+Fin: ZXV-Pi cierra la tarjeta y

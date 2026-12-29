@@ -55,6 +55,9 @@ ZXV-Pi está probado con la 1.1.0.
 Los programas de la máquina van en la carpeta `zxv` de la tarjeta. El
 Wi-Fi se elige desde la propia ROM (EDIT > Wi-Fi) o en `wpa_supplicant.conf`.
 
+Con la ROM 1.3.0 de ZX-V, si hay un mando y ningún teclado, el menú de
+arranque se abre solo y se maneja con el mando.
+
 ## Compilar
 
 Hace falta la toolchain de Arm `aarch64-none-elf` (probado con la 15.2),

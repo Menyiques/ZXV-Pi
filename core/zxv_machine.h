@@ -63,6 +63,7 @@ typedef struct zxv_machine {
     uint8_t  smpmem[SMP_SOUND_MEM];
     uint64_t sample0;               /* número de la primera muestra de la imagen */
     uint8_t  sh_regs[SND_ALL];      /* lo ya escrito (AY_REGS, SMP_REGS) */
+    uint8_t  no_kbd;                /* KBD_INFO: 1, sin teclado (zxv_keyboard) */
     uint8_t  sh_ctl[5];             /* STEREO VOLUME AFLAGS SMPVOL AY_ATTEN vistos */
     uint32_t ev[ZXV_MAX_EVENTS];
     uint32_t ev_seq[ZXV_MAX_EVENTS];
@@ -110,6 +111,9 @@ void zxv_frame(zxv_machine *m);
 /* Teclado: código de uso HID, pulsada o no, y el carácter que da (Unicode,
  * 0 si ninguno) según la distribución del anfitrión. */
 void zxv_key(zxv_machine *m, unsigned hid, int down, uint32_t ch);
+/* KBD_INFO (ZX-V 1.3.0): present 0, no hay ningún teclado; se conserva en los
+ * reinicios. Sin llamarla vale 0: lo hay, o no se sabe. */
+void zxv_keyboard(zxv_machine *m, int present);
 void zxv_mods(zxv_machine *m, uint8_t mods);       /* bits HID: LCtrl LShift LAlt LGui RCtrl... */
 void zxv_joy(zxv_machine *m, int n, uint16_t bits);
 void zxv_mouse(zxv_machine *m, int dx, int dy, int wheel, uint8_t buttons);

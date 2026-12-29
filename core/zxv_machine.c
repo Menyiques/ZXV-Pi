@@ -433,6 +433,12 @@ static void fifo_push(zxv_machine *m, uint16_t code)
     ram[O_INPUT + 8] = (uint8_t)(head + 1);
 }
 
+void zxv_keyboard(zxv_machine *m, int present)
+{
+    m->no_kbd = !present;
+    m->cpu.ram[O_INPUT + 0x31] = m->no_kbd;              /* KBD_INFO */
+}
+
 void zxv_mods(zxv_machine *m, uint8_t mods)
 {
     m->mods = mods;
@@ -567,6 +573,7 @@ void zxv_power_on(zxv_machine *m)
         }
     wr32(m, O_VIDEO + 0x0C, 2u | 60u << 8 | 2u << 16);
     memset(ram + O_INPUT, 0xFF, 8);
+    ram[O_INPUT + 0x31] = m->no_kbd;
     update_matrix(m);
     pif_fill(m);
     if (m->host.flush) m->host.flush(&m->cpu);

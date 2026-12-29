@@ -65,6 +65,9 @@ lo sintetiza el código del SDK de ZX-V (MIT, `third_party/zxv_sdk`).
 - Pi: `make MACHINE=1` en `pi/` → `zxvpi64.img`; tarjeta en `tarjeta-maquina/`
   (640x480 a 60 Hz, sonido por HDMI; `sounddev=sndpwm` en `cmdline.txt` para
   el jack). Teclado USB con distribución española.
+- `KBD_INFO` (`0x2000_0531`, ZX-V 1.3.0): `zxv_keyboard ()`. En la Pi vale 1 al
+  encender, 0 al reconocer un teclado USB y otra vez 1 si se quita; en el PC,
+  0, o 1 con `--no-keyboard`.
 
 **La tarjeta de la máquina (`SD:`)** — `core/zxv_fs.c` hace las 14 funciones
 de ficheros de la interfaz (§7.7): unidades `SD:`/`ROM:`/`EXT:` (sin disco ROM

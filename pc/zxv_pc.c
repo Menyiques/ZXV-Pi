@@ -354,6 +354,7 @@ int main(int argc, char **argv)
     zxv_host h;
     int i;
     unsigned long prefs_init = 0;
+    int no_kbd = 0;
     memset(&h, 0, sizeof h);
     h.fault = fault;
     h.clock_get = clock_get;
@@ -365,6 +366,7 @@ int main(int argc, char **argv)
         else if (argc >= 3 && !strcmp(argv[1], "--romdisk")) romdisk_path = argv[2];
         else if (argc >= 3 && !strcmp(argv[1], "--prefs")) prefs_init = strtoul(argv[2], 0, 0);
         else if (argc >= 3 && !strcmp(argv[1], "--wifi")) { wifi_state = atoi(argv[2]); h.wifi = wifi_sim; }
+        else if (argc >= 2 && !strcmp(argv[1], "--no-keyboard")) { no_kbd = 1; argc--; argv++; continue; }   /* KBD_INFO */
         else if (argc >= 2 && !strcmp(argv[1], "--trace-csr")) { trace_csr = 1; argc--; argv++; continue; }
         else break;
         argc -= 2; argv += 2;
@@ -374,6 +376,7 @@ int main(int argc, char **argv)
     for (i = 0; i < 65536; i++) lut[i] = zxv_rgb565_to_rgb888((uint16_t)i);
     if (!M || !lut || zxv_init(M, &h)) { fprintf(stderr, "sin memoria\n"); return 1; }
     M->prefs = prefs_init;
+    if (no_kbd) zxv_keyboard(M, 0);
     bmi.bmiHeader.biSize = sizeof bmi.bmiHeader;
     bmi.bmiHeader.biWidth = ZXV_OUT_W;
     bmi.bmiHeader.biHeight = -ZXV_OUT_H;

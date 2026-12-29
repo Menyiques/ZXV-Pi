@@ -763,6 +763,7 @@ public:
 						nPrefs, (char) (nLang & 0xFF), (char) (nLang >> 8));
 			}
 		}
+		zxv_keyboard (m_pMachine, 0);           // KBD_INFO: sin teclado hasta que el USB reconozca uno
 		zxv_power_on (m_pMachine);
 		// rom.bin en la raíz de la tarjeta: la ROM de ZX-V (sin cambios); si no
 		// está, el programa de prueba.
@@ -1087,6 +1088,7 @@ private:
 					m_pKeyboard->RegisterRemovedHandler (KeyboardRemoved);
 					m_pKeyboard->RegisterKeyStatusHandlerRaw (KeyStatusRaw);
 					m_Logger.Write (FromKernel, LogNotice, "teclado USB conectado");
+					zxv_keyboard (m_pMachine, 1);
 				}
 			}
 		}
@@ -1128,6 +1130,8 @@ private:
 		if (m_pKeyboard && s_bKeyboardGone)
 		{
 			m_pKeyboard = 0;
+			zxv_keyboard (m_pMachine, 0);
+			m_Logger.Write (FromKernel, LogNotice, "teclado USB desconectado");
 			memset (m_PrevKeys, 0, sizeof m_PrevKeys);
 		}
 
